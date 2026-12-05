@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import PrediksiRisiko from './components/PrediksiRisiko';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Layout } from './components/layout/Layout';
 import { LoginPage } from './pages/LoginPage';
@@ -81,7 +82,7 @@ function MainApp() {
     );
   }
 
-  const validPages = ['dashboard', 'faktur', 'inventori', 'pengingat', 'penyesuaian', 'kalender', 'pengaturan'];
+  const validPages = ['dashboard', 'faktur', 'inventori', 'pengingat','prediksi-risiko', 'penyesuaian', 'kalender', 'pengaturan'];
   const currentPage = validPages.includes(activePage) ? activePage : (localStorage.getItem('simaaf_default_page') || 'dashboard');
 
   // Navigasi dengan context data
@@ -121,6 +122,7 @@ function MainApp() {
       case 'faktur': return 'Input Faktur';
       case 'inventori': return 'Stok & Batch';
       case 'pengingat': return 'Pengingat Retur';
+      case 'prediksi-risiko': return 'Cek Risiko AI';
       case 'penyesuaian': return 'Stok Opname';
       case 'kalender': return 'Kalender PBF';
       case 'pengaturan': return 'Pengaturan';
@@ -182,6 +184,10 @@ function MainApp() {
           onNavigateToPenyesuaian={handleSelectBatchForAdjustment}
           onDataChanged={refreshBadgeAndSettings}
         />
+      )}
+
+      {currentPage === 'prediksi-risiko' && (
+        <PrediksiRisiko />
       )}
 
       {currentPage === 'penyesuaian' && (

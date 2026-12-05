@@ -10,6 +10,7 @@ import {
   CalendarDays,
   Settings,
   Lock,
+  ShieldAlert,
 } from 'lucide-react';
 
 export function Sidebar({
@@ -36,6 +37,11 @@ export function Sidebar({
           label: 'Retur & Kedaluwarsa',
           icon: BellRing,
           badge: urgentCount > 0 ? urgentCount : null,
+        },
+        {
+          id: 'prediksi-risiko',
+          label: 'Cek Risiko AI',
+          icon: ShieldAlert,
         },
       ],
     },
