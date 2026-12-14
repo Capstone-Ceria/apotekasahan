@@ -4,6 +4,8 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from fastapi import UploadFile, File, HTTPException
+from ocr_service import extract_faktur_from_image
 
 MODEL_PATH = "model_risk.joblib"
 
@@ -113,3 +115,26 @@ def predict_risk(data: BatchInput):
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Gagal memproses prediksi: {str(e)}")
+
+@app.post("/ocr-faktur")
+async def scan_faktur(file: UploadFile = File(...)):
+    allowed_types = ["image/jpeg", "image/png", "image/webp", "application/pdf"]
+    if file.content_type not in allowed_types:
+        raise HTTPException(
+            status_code=400,
+            detail="Format file tidak didukung. Gunakan JPG, PNG, WEBP, atau PDF."
+        )
+
+    try:
+        file_bytes = await file.read()
+        hasil = extract_faktur_from_image(file_bytes, mime_type=file.content_type)
+        return {
+            "status": "success",
+            "filename": file.filename,
+            "data": hasil
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Gagal memproses OCR faktur: {str(e)}"
+        )    
