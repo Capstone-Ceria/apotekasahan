@@ -113,6 +113,11 @@ function buatMiddlewareAuth({ jwtSecret } = {}) {
   }
 
   return {
+    pasangUserOpsional(req, _res, next) {
+      pasangUserDariToken(req);
+      return next();
+    },
+
     wajibLogin(req, res, next) {
       const user = pasangUserDariToken(req);
       if (!user) {

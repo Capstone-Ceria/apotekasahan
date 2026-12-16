@@ -14,7 +14,7 @@ import {
   Flag,
   Building2,
 } from 'lucide-react';
-import { api } from '../services/api';
+import { api, USE_MOCK } from '../services/api';
 import { exportCalendarIcs, exportToExcelCsv } from '../utils/fileTools';
 import {
   NAMA_BULAN,
@@ -454,9 +454,11 @@ export function KalenderTenggatPage() {
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               Hari Ini: {formatShortDateId(realTodayIso)}
             </span>
-            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10.5px] font-bold">
-              Data Simulasi
-            </span>
+            {USE_MOCK && (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10.5px] font-bold">
+                Data Simulasi
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-500 mt-1">
             Kalender aktif dengan tanggal merah Indonesia, penanda merah batas retur PBF, dan pengingat jadwal apotek.

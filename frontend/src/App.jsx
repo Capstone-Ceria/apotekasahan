@@ -27,6 +27,7 @@ function MainApp() {
   const [tanggalAcuan, setTanggalAcuan] = useState('2026-10-31');
   const [urgentReturCount, setUrgentReturCount] = useState(0);
   const [dataVersion, setDataVersion] = useState(0);
+  const [refreshEpoch, setRefreshEpoch] = useState(0);
   const [preselectedBatch, setPreselectedBatch] = useState(null);
   const [focusedQuery, setFocusedQuery] = useState('');
   const [logoUrl, setLogoUrl] = useState(() => {
@@ -57,6 +58,28 @@ function MainApp() {
       console.error(e);
     }
   };
+
+  // Paksa sinkronisasi ulang dari Supabase (saat tombol hubungkan ulang ditekan)
+  const handleReconnectSync = async () => {
+    try {
+      if (typeof api.forceRefreshAll === 'function') {
+        await api.forceRefreshAll();
+      }
+      await refreshBadgeAndSettings();
+      setRefreshEpoch((e) => e + 1);
+    } catch (e) {
+      console.error('Gagal menyambungkan ulang ke server:', e);
+    }
+  };
+
+  useEffect(() => {
+    if (!user) return undefined;
+    const onBackOnline = () => {
+      refreshBadgeAndSettings();
+    };
+    window.addEventListener('online', onBackOnline);
+    return () => window.removeEventListener('online', onBackOnline);
+  }, [user]);
 
   useEffect(() => {
     if (user) {
@@ -162,7 +185,9 @@ function MainApp() {
       urgentCount={urgentReturCount}
       dataVersion={dataVersion}
       logoUrl={logoUrl}
+      onReconnectSync={handleReconnectSync}
     >
+      <div key={`${currentPage}-${refreshEpoch}`}>
       {currentPage === 'dashboard' && isAdmin && (
         <DashboardAnalitikPage tanggalAcuan={tanggalAcuan} />
       )}
@@ -224,6 +249,7 @@ function MainApp() {
           onLogoChange={handleLogoChange}
         />
       )}
+      </div>
     </Layout>
   );
 }

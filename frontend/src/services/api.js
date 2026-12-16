@@ -11,7 +11,7 @@ import {
 } from './mockData';
 import { buatLiveApi } from './liveApi';
 
-export const USE_MOCK = String(import.meta.env.VITE_USE_MOCK ?? 'true').toLowerCase() === 'true';
+export const USE_MOCK = String(import.meta.env.VITE_USE_MOCK ?? 'false').toLowerCase() === 'true';
 
 // Helper storage lokal agar interaksi (tambah batch, ubah stok, ubah aturan) tetap tersimpan saat refresh
 const STORAGE_KEYS = {
@@ -107,8 +107,8 @@ function sanitizeLogList(list) {
     : [];
 }
 
-// Inisialisasi data awal jika storage kosong
-if (!localStorage.getItem(STORAGE_KEYS.BATCHES)) {
+// Inisialisasi data awal hanya saat mode simulasi lokal (USE_MOCK=true)
+if (USE_MOCK && !localStorage.getItem(STORAGE_KEYS.BATCHES)) {
   setStorage(STORAGE_KEYS.BATCHES, INITIAL_BATCHES);
   setStorage(STORAGE_KEYS.SETTINGS, INITIAL_SETTINGS);
   setStorage(STORAGE_KEYS.DISTRIBUTORS, DISTRIBUTORS);
@@ -1036,6 +1036,22 @@ const mockApi = {
     return { sukses: true, data: merged };
   },
 
+  async getRackConfig() {
+    const folders = getStorage('simaaf_rack_folders', null);
+    const batchMap = getStorage('simaaf_batch_folder_map', null);
+    if (!Array.isArray(folders) && !batchMap) return null;
+    return {
+      folders: Array.isArray(folders) ? folders : [],
+      batch_map: batchMap && typeof batchMap === 'object' ? batchMap : {},
+    };
+  },
+
+  async saveRackConfig({ folders, batch_map }) {
+    setStorage('simaaf_rack_folders', Array.isArray(folders) ? folders : []);
+    setStorage('simaaf_batch_folder_map', batch_map && typeof batch_map === 'object' ? batch_map : {});
+    return { sukses: true, data: { folders, batch_map } };
+  },
+
   // Daftar notifikasi aktif untuk ikon lonceng pada Header
   async getHeaderNotifications() {
     const settings = getStorage(STORAGE_KEYS.SETTINGS, INITIAL_SETTINGS);
@@ -1162,6 +1178,23 @@ const mockApi = {
       localStorage.setItem('simaaf_privacy_mode', String(payload.privacy_mode));
     }
     return { sukses: true, jumlah_batch: payload.batches.length };
+  },
+
+  async getCacheInfo() {
+    return {
+      backend: 'LocalStorage (Simulasi)',
+      count: Object.keys(STORAGE_KEYS).length,
+      totalBytes: 0,
+      lastSyncedAt: Date.now(),
+    };
+  },
+
+  async clearLocalCache() {
+    return { sukses: true };
+  },
+
+  async forceRefreshAll() {
+    return this.getCacheInfo();
   },
 
   async resetDemoData() {

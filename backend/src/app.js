@@ -6,6 +6,7 @@ const { buatRouterBisnis, authDefault } = require('./bisnis/http/router');
 const { buatMiddlewareAuth } = require('./auth');
 const { buatRouterAuth } = require('./routes/auth');
 const { buatRouterMaster } = require('./routes/master');
+const { buatCacheGet } = require('./middleware/cacheGet');
 
 const gagal = (res, status, pesan, error_kode) => res.status(status).json({ sukses: false, pesan, error_kode });
 
@@ -24,6 +25,7 @@ function buatApp({
   cronSecret,
   asalCors = [],
   izinkanHeaderPeran = false,
+  cacheOpsi = {},
   logger = console,
 } = {}) {
   if (!bisnis) throw new Error('bisnis wajib diisi');
@@ -33,7 +35,10 @@ function buatApp({
   app.set('trust proxy', 1);
   app.set('logger', logger);
 
-  app.use(cors({ origin: asalCors.length ? asalCors : false }));
+  app.use(cors({
+    origin: asalCors.length ? asalCors : false,
+    exposedHeaders: ['X-Cache', 'X-Cache-Age'],
+  }));
   app.use(express.json({ limit: '2mb' }));
 
   // Header X-Peran hanya untuk uji lokal bila diizinkan secara eksplisit
@@ -41,6 +46,8 @@ function buatApp({
 
   const authEfektif = auth || (jwtSecret ? buatMiddlewareAuth({ jwtSecret }) : authDefault);
   const repoEfektif = repo || bisnis._repo || null;
+  const cacheApi = buatCacheGet(cacheOpsi);
+  app.locals.cacheApi = cacheApi;
 
   const api = express.Router();
   api.get('/health', (_req, res) => res.json({
@@ -48,6 +55,11 @@ function buatApp({
     pesan: 'Server berjalan normal',
     data: { status: 'ok', waktu: new Date().toISOString() },
   }));
+
+  if (typeof authEfektif.pasangUserOpsional === 'function') {
+    api.use(authEfektif.pasangUserOpsional);
+  }
+  api.use(cacheApi.middleware);
 
   api.use(buatRouterAuth({ repo: repoEfektif, jwtSecret, jwtExpiresIn, auth: authEfektif }));
   if (repoEfektif) {

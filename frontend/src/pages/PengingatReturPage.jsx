@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { api, hitungSelisihHari } from '../services/api';
+import { api, USE_MOCK, hitungSelisihHari } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { StatusReturBadge, StatusRisikoBadge } from '../components/common/StatusBadge';
 import { exportToExcelCsv } from '../utils/fileTools';
@@ -258,9 +258,11 @@ export function PengingatReturPage({
               <h2 className="text-sm sm:text-base font-bold text-slate-900">
                 Pengingat Retur &amp; Kedaluwarsa
               </h2>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
-                Data Simulasi
-              </span>
+              {USE_MOCK && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                  Data Simulasi
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500">
               Dihitung per acuan <strong className="text-slate-700">{data.tanggal_acuan}</strong>
