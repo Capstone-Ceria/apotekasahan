@@ -586,7 +586,7 @@ Pengelolaan inti diatur oleh Pemilik (`admin`), sedangkan `karyawan` dapat menga
 
 ### 8.1 Daftar Pengaturan Aktif
 * **Method & URL:** `GET /api/v1/pengaturan`
-* **Akses:** Admin Saja
+* **Akses:** Semua Pengguna Login (`admin | karyawan`)
 * **Response 200 OK:**
 ```json
 {
@@ -605,7 +605,7 @@ Pengelolaan inti diatur oleh Pemilik (`admin`), sedangkan `karyawan` dapat menga
 
 ### 8.2 Simpan Perubahan Pengaturan
 * **Method & URL:** `PUT /api/v1/pengaturan`
-* **Akses:** Admin Saja
+* **Akses:** Admin atau Karyawan dengan izin `operasional: true` (dari `/pengaturan/akses-karyawan`)
 * **Request Body:**
 ```json
 {
@@ -628,7 +628,7 @@ Pengelolaan inti diatur oleh Pemilik (`admin`), sedangkan `karyawan` dapat menga
 
 ### 8.3 Daftar Aturan Retur Per Distributor
 * **Method & URL:** `GET /api/v1/pengaturan/aturan-retur`
-* **Akses:** Admin Saja
+* **Akses:** Semua Pengguna Login (`admin | karyawan`)
 * **Response 200 OK:**
 ```json
 {
@@ -664,7 +664,7 @@ Pengelolaan inti diatur oleh Pemilik (`admin`), sedangkan `karyawan` dapat menga
 
 ### 8.4 Ubah Aturan Retur Distributor
 * **Method & URL:** `PUT /api/v1/pengaturan/aturan-retur/:distributor_id`
-* **Akses:** Admin Saja
+* **Akses:** Admin atau Karyawan dengan izin `rekanan: true`
 * **Deskripsi:** Memperbarui aturan retur. Backend akan langsung mengkalkulasi ulang kolom `batas_retur` pada semua batch terkait di database.
 
 **Request Body:**
@@ -767,8 +767,9 @@ Bagian ini merangkum titik data tambahan yang saat ini dipakai modul frontend (`
 
 ### 10.1 Impor Multi-Format, Batch Kustom & Opname Massal
 - `POST /api/v1/faktur/ekstraksi`: Mendukung unggah gambar, Excel/CSV, Word (`.docx`), PDF, TXT, dan JSON dengan dukungan header opsional `X-AI-Provider`, `X-AI-Model`, dan `X-AI-Key` bila dikonfigurasi pengguna.
-- `POST /api/v1/faktur/simpan-batch` dan `POST /api/v1/inventori/impor-batch`: Menerima item dengan `obat_id` maupun item baru yang hanya membawa `nama_obat` dan `satuan` hasil impor dokumen apotek lama.
-- `POST /api/v1/penyesuaian-stok/massal`: Menerima daftar penyesuaian stok fisik hasil impor dokumen (memperbarui batch yang sudah ada berdasarkan `batch_id`/`nomor_batch`, atau membuat batch awal baru untuk item yang belum tercatat) beserta pencatatan field `waktu` pada log audit.
+- `POST /api/v1/obat` (`wajibLogin`): Menambahkan master obat baru (`nama_obat`, `distributor_id` opsional, `kategori`, `satuan`, `harga_beli_ref`, `perlu_resep`, `stok_minimum`).
+- `POST /api/v1/batches` (`POST /api/v1/faktur/simpan-batch`): Menerima item dengan `obat_id` maupun item baru yang hanya membawa `nama_obat` (+ opsional `satuan`/`kategori`); backend mencocokkan nama obat (case-insensitive) atau otomatis membuat baris master obat baru dalam transaksi yang sama.
+- `POST /api/v1/penyesuaian-stok/massal`: Menerima daftar penyesuaian stok fisik hasil impor dokumen — memperbarui batch yang sudah ada berdasarkan `batch_id`/`nomor_batch`, atau otomatis membuat obat & batch awal baru jika baris membawa `nama_obat` dan `tanggal_kedaluwarsa` valid (`jumlah_diperbarui`, `jumlah_dibuat`).
 
 ### 10.2 Notifikasi Header & Kalender Operasional
 - `GET /api/v1/pengingat/notifikasi` (atau derivasi dari `/pengingat`): Menyediakan daftar peringatan ringkas untuk dropdown lonceng di header (`id`, `title`, `nama_obat`, `nomor_batch`, `detail`, `tone`, `targetPage`).
@@ -790,5 +791,5 @@ Bagian ini merangkum titik data tambahan yang saat ini dipakai modul frontend (`
   - `POST /api/v1/retur` & `GET /api/v1/retur`: Memproses pengembalian batch ke PBF (menurunkan stok, menandai `sudah_diretur` jika stok 0) dan mengambil riwayat retur (`nama_distributor`, `jumlah_diretur`, `nilai_retur`, `catatan`, `petugas`, `tanggal`).
   - `POST /api/v1/batches/:id/buang` & `GET /api/v1/pembuangan`: Mencatat pemusnahan batch kedaluwarsa (`jumlah_dibuang`, `nilai_dibuang`, `alasan`, `petugas`, `tanggal`) dan menandai `status_retur`/`status_batch: "dibuang"` bila stok habis.
   - `PATCH /api/v1/batches/:id/prioritas-jual`: Menandai batch lewat batas retur yang belum kedaluwarsa (`prioritas_jual: true`) beserta opsional pencatatan unit terjual ke log stok.
-- **Cek Risiko AI (`PrediksiRisiko.jsx`) & Pengaturan (`liveApi.js`)**: Menu `Cek Risiko AI` terhubung ke layanan AI (`/predict`), sedangkan endpoint `/pengaturan/profil`, `/pengaturan/kategori`, dan `/pengaturan/sop` sudah tersedia pada router backend (`GET` untuk semua pengguna login, `PUT` khusus `admin`). Konfigurasi `akses-karyawan` saat ini masih dikelola di browser melalui `localStorage` (`simaaf_karyawan_settings_access`).
+- **Cek Risiko AI (`PrediksiRisiko.jsx`) & Pengaturan (`liveApi.js`)**: Menu `Cek Risiko AI` kini memanggil proxy backend **`POST /api/v1/risiko/simulasi`** (`wajibLogin`) yang meneruskan ke FastAPI (`POST /predict-risk`) dengan `X-Internal-Secret` dari sisi server (atau mengembalikan simulasi stub bertanda `mode_simulasi: true` bila `PREDIKSI_MODE=stub`). Konfigurasi `akses-karyawan` kini tersimpan di tabel `pengaturan` melalui `GET /api/v1/pengaturan/akses-karyawan` (`wajibLogin`) dan `PUT /api/v1/pengaturan/akses-karyawan` (`admin` saja), serta mengendalikan RBAC dinamis untuk `PUT /pengaturan` (`operasional`), `PUT /pengaturan/aturan-retur/:id` + `POST/DELETE /distributor` (`rekanan`), `PUT /pengaturan/profil` (`identitas|legalitas|dokumen`), dan `PUT /pengaturan/kategori` (`kategori`), sedangkan `PUT /pengaturan/sop` tetap khusus `admin`.
 - **Ekspor Dokumen**: Pilihan `CSV` berjalan penuh di browser (`fileTools.js`); format `PDF`, `Word`, `Excel`, `XLSX`, `JSON`, dan `Cetak` disiapkan melalui antarmuka ekspor klien/lanjutan.

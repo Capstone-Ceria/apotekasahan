@@ -94,8 +94,12 @@ test('POST /auth/login, GET /auth/me, dan kontrol RBAC admin vs karyawan', async
     .expect(200);
   const tokenKaryawan = loginKaryawan.body.data.token;
 
-  // Karyawan ditolak pada endpoint khusus admin
-  await request(app).get('/api/v1/pengaturan').set('Authorization', `Bearer ${tokenKaryawan}`).expect(403);
+  // Karyawan diizinkan membaca pengaturan operasional & akses-karyawan, tapi ditolak mengubah sebelum izin diaktifkan
+  await request(app).get('/api/v1/pengaturan').set('Authorization', `Bearer ${tokenKaryawan}`).expect(200);
+  await request(app).get('/api/v1/pengaturan/akses-karyawan').set('Authorization', `Bearer ${tokenKaryawan}`).expect(200);
+  await request(app).put('/api/v1/pengaturan').set('Authorization', `Bearer ${tokenKaryawan}`).send({ stok_minimum_default: 15 }).expect(403);
+  await request(app).put('/api/v1/pengaturan/akses-karyawan').set('Authorization', `Bearer ${tokenKaryawan}`).send({ operasional: true }).expect(403);
+  await request(app).put('/api/v1/pengaturan/sop').set('Authorization', `Bearer ${tokenKaryawan}`).send([{ id: 1, teks: 'SOP' }]).expect(403);
   await request(app).get('/api/v1/dashboard/analitik?bulan=2026-10').set('Authorization', `Bearer ${tokenKaryawan}`).expect(403);
   await request(app).post('/api/v1/distributor').set('Authorization', `Bearer ${tokenKaryawan}`).send({ nama: 'PBF Baru' }).expect(403);
 
@@ -177,4 +181,84 @@ test('Edge case data nyata Supabase: batch dengan exp=null & no_batch=null ditan
     () => keRequestFastApi({ jumlah_awal: 10, harga_beli_satuan: 5000, sisa_hari_ke_kedaluwarsa: null, aturan_retur_bulan: 0 }, { kategori: 'Analgesik', satuan: 'box' }),
     (err) => err.name === 'GalatPrediksi' && err.jenis === 'gagal'
   );
+});
+
+test('RBAC dinamis akses-karyawan membuka endpoint pengaturan & distributor saat diizinkan admin, sedangkan SOP tetap baca-saja', async () => {
+  const { app } = buatAppLengkap();
+  const tokenAdmin = (await request(app).post('/api/v1/auth/login').send({ email: 'admin@apotek.local', password: 'admin123' }).expect(200)).body.data.token;
+  const tokenKaryawan = (await request(app).post('/api/v1/auth/login').send({ email: 'karyawan@apotek.local', password: 'karyawan123' }).expect(200)).body.data.token;
+
+  // Awalnya karyawan ditolak untuk operasional, rekanan, identitas, kategori
+  await request(app).put('/api/v1/pengaturan').set('Authorization', `Bearer ${tokenKaryawan}`).send({ stok_minimum_default: 15 }).expect(403);
+  await request(app).put('/api/v1/pengaturan/profil').set('Authorization', `Bearer ${tokenKaryawan}`).send({ nama_apotek: 'Uji' }).expect(403);
+  await request(app).put('/api/v1/pengaturan/kategori').set('Authorization', `Bearer ${tokenKaryawan}`).send([{ id: 1, nama: 'Umum' }]).expect(403);
+  await request(app).put('/api/v1/pengaturan/aturan-retur/D01').set('Authorization', `Bearer ${tokenKaryawan}`).send({ bulan_sebelum_kedaluwarsa: 6 }).expect(403);
+  await request(app).post('/api/v1/distributor').set('Authorization', `Bearer ${tokenKaryawan}`).send({ nama: 'PBF Uji' }).expect(403);
+
+  // Admin mengaktifkan izin operasional, rekanan, identitas, dokumen, kategori
+  const saved = await request(app)
+    .put('/api/v1/pengaturan/akses-karyawan')
+    .set('Authorization', `Bearer ${tokenAdmin}`)
+    .send({ operasional: true, rekanan: true, identitas: true, dokumen: true, kategori: true })
+    .expect(200);
+  assert.equal(saved.body.data.operasional, true);
+  assert.equal(saved.body.data.rekanan, true);
+
+  // Sekarang karyawan diizinkan pada endpoint terkait
+  await request(app).put('/api/v1/pengaturan').set('Authorization', `Bearer ${tokenKaryawan}`).send({ stok_minimum_default: 15 }).expect(200);
+  await request(app).put('/api/v1/pengaturan/profil').set('Authorization', `Bearer ${tokenKaryawan}`).send({ nama_apotek: 'Apotek Asahan' }).expect(200);
+  await request(app).put('/api/v1/pengaturan/kategori').set('Authorization', `Bearer ${tokenKaryawan}`).send([{ id: 1, nama: 'Umum' }]).expect(200);
+  await request(app).put('/api/v1/pengaturan/aturan-retur/D01').set('Authorization', `Bearer ${tokenKaryawan}`).send({ bulan_sebelum_kedaluwarsa: 6 }).expect(200);
+  const pbf = await request(app).post('/api/v1/distributor').set('Authorization', `Bearer ${tokenKaryawan}`).send({ nama: 'PBF Baru Karyawan' }).expect(201);
+  await request(app).delete(`/api/v1/distributor/${pbf.body.data.id}`).set('Authorization', `Bearer ${tokenKaryawan}`).expect(200);
+
+  // Khusus SOP & pengubah akses-karyawan tetap wajibAdmin (403 untuk karyawan)
+  await request(app).put('/api/v1/pengaturan/sop').set('Authorization', `Bearer ${tokenKaryawan}`).send([{ id: 1, teks: 'SOP Baru' }]).expect(403);
+  await request(app).put('/api/v1/pengaturan/akses-karyawan').set('Authorization', `Bearer ${tokenKaryawan}`).send({ cadangan: true }).expect(403);
+});
+
+test('POST /obat membuat master obat baru dan POST /batches otomatis membuat master obat bila obat_id kosong', async () => {
+  const { app } = buatAppLengkap();
+  const tokenKaryawan = (await request(app).post('/api/v1/auth/login').send({ email: 'karyawan@apotek.local', password: 'karyawan123' }).expect(200)).body.data.token;
+
+  const createdObat = await request(app)
+    .post('/api/v1/obat')
+    .set('Authorization', `Bearer ${tokenKaryawan}`)
+    .send({ nama_obat: 'Cetirizine 10mg', kategori: 'Antihistamin', satuan: 'strip', harga_beli_ref: 12000 })
+    .expect(201);
+  assert.equal(createdObat.body.data.nama_obat, 'Cetirizine 10mg');
+  assert.equal(createdObat.body.data.distributor_id, 'D01');
+
+  // POST /batches dengan 2 item tanpa obat_id (1 nama baru + 1 duplikat nama sama -> hanya buat 1 master obat baru)
+  const createdBatches = await request(app)
+    .post('/api/v1/batches')
+    .set('Authorization', `Bearer ${tokenKaryawan}`)
+    .send({
+      distributor_id: 'D01',
+      tanggal_masuk: '2026-10-31',
+      items: [
+        {
+          nama_obat: 'Omeprazole 20mg Kapsul',
+          satuan: 'box',
+          kategori: 'Antasida',
+          nomor_batch: 'OMP-001',
+          tanggal_kedaluwarsa: '2027-08-30',
+          jumlah: 20,
+          harga_beli_satuan: 35000,
+        },
+        {
+          nama_obat: '  omeprazole 20mg kapsul  ',
+          nomor_batch: 'OMP-002',
+          tanggal_kedaluwarsa: '2027-09-30',
+          jumlah: 15,
+          harga_beli_satuan: 35000,
+        },
+      ],
+    })
+    .expect(201);
+
+  assert.equal(createdBatches.body.data.length, 2);
+  assert.equal(createdBatches.body.meta.obat_baru_dibuat, 1);
+  assert.equal(createdBatches.body.data[0].obat.nama_obat, 'Omeprazole 20mg Kapsul');
+  assert.equal(createdBatches.body.data[0].obat.id, createdBatches.body.data[1].obat.id);
 });

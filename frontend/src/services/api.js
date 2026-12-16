@@ -215,6 +215,21 @@ const mockApi = {
     return INITIAL_OBAT;
   },
 
+  async createObat(newObat) {
+    const created = {
+      id: Date.now(),
+      kode_obat: `OBT${String(INITIAL_OBAT.length + 1).padStart(3, '0')}`,
+      nama_obat: newObat.nama_obat || newObat.nama,
+      kategori: newObat.kategori || 'Umum',
+      satuan: newObat.satuan || 'strip',
+      harga_beli_ref: Number(newObat.harga_beli_ref ?? 0),
+      perlu_resep: Boolean(newObat.perlu_resep),
+      stok_minimum: Number(newObat.stok_minimum ?? 10),
+      distributor_id: newObat.distributor_id || DISTRIBUTORS[0]?.id,
+    };
+    return { sukses: true, data: created };
+  },
+
   async getDistributors() {
     return getStorage(STORAGE_KEYS.DISTRIBUTORS, DISTRIBUTORS);
   },

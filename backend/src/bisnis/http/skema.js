@@ -91,9 +91,16 @@ function buatSkema(konfigurasi) {
         batch_id: idBatch,
         nomor_batch: Joi.string().max(50),
         nama_obat: Joi.string().max(200),
+        obat_id: idObat,
+        distributor_id: idDistributor,
+        tanggal_kedaluwarsa: tanggal,
+        tanggal_masuk: tanggal,
+        harga_beli_satuan: Joi.number().min(0),
+        satuan: Joi.string().max(50),
+        kategori: Joi.string().max(100),
         jumlah_sesudah: Joi.number().integer().required(),
         alasan: Joi.string().allow('', null).max(500),
-      }).or('batch_id', 'nomor_batch').messages({ ...pesanUmum, 'object.missing': 'Isi batch_id atau nomor_batch' })).min(1).max(2000).required(),
+      }).or('batch_id', 'nomor_batch', 'nama_obat').messages({ ...pesanUmum, 'object.missing': 'Isi batch_id, nomor_batch, atau nama_obat' })).min(1).max(2000).required(),
       alasan: Joi.string().allow('', null).max(500),
     }).messages(pesanUmum),
 
@@ -122,6 +129,33 @@ function buatSkema(konfigurasi) {
       batch_ids: Joi.array().items(idBatch).max(5000),
       hanya_belum_tersedia: Joi.boolean().default(true),
     }),
+
+    aksesKaryawan: Joi.object({
+      identitas: Joi.boolean(),
+      legalitas: Joi.boolean(),
+      dokumen: Joi.boolean(),
+      operasional: Joi.boolean(),
+      rekanan: Joi.boolean(),
+      kategori: Joi.boolean(),
+      preferensi: Joi.boolean(),
+      ai: Joi.boolean(),
+      cadangan: Joi.boolean(),
+      bantuan: Joi.boolean(),
+    })
+      .min(1)
+      .messages({ ...pesanUmum, 'object.min': 'Minimal satu izin akses harus diisi' }),
+
+    simulasiRisiko: Joi.object({
+      qty_masuk: Joi.number().integer().min(1).required(),
+      harga: Joi.number().greater(0).required(),
+      umur_exp_hari_saat_masuk: Joi.number().integer().min(1).required(),
+      aturan_retur_bulan: Joi.number().integer().min(0).default(3),
+      rata_rata_penjualan_harian: Joi.number().min(0).required(),
+      boleh_retur: Joi.boolean().default(true),
+      perlu_resep: Joi.boolean().default(false),
+      kategori: Joi.string().trim().min(1).max(100).required(),
+      satuan: Joi.string().trim().min(1).max(50).required(),
+    }).messages(pesanUmum),
 
     queryCatatanKalender: Joi.object({
       tanggal,

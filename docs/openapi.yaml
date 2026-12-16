@@ -907,6 +907,131 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/ObatItem"
+    post:
+      tags:
+        - "Pengaturan & Master Data"
+      summary: "Tambah Master Obat Baru"
+      description: "Menambahkan sediaan obat baru ke tabel master obat dengan generasi obat_id dan kode_obat atomik."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nama_obat]
+              properties:
+                nama_obat:
+                  type: string
+                  example: "Cetirizine 10mg Tablet"
+                distributor_id:
+                  type: string
+                  example: "D01"
+                kategori:
+                  type: string
+                  default: "Umum"
+                satuan:
+                  type: string
+                  default: "strip"
+                harga_beli_ref:
+                  type: number
+                  nullable: true
+                perlu_resep:
+                  type: boolean
+                  default: false
+                stok_minimum:
+                  type: integer
+                  default: 10
+      responses:
+        "201":
+          description: "Master obat baru berhasil ditambahkan"
+
+  /pengaturan/akses-karyawan:
+    get:
+      tags:
+        - "Pengaturan & Master Data"
+      summary: "Ambil Matriks Hak Akses Menu Karyawan"
+      description: "Mengambil konfigurasi izin 10 sub-menu Pengaturan untuk peran karyawan (akses semua pengguna login)."
+      responses:
+        "200":
+          description: "Hak akses menu karyawan berhasil dimuat"
+    put:
+      tags:
+        - "Pengaturan & Master Data"
+      summary: "Perbarui Matriks Hak Akses Menu Karyawan"
+      description: "Menyimpan perubahan izin sub-menu Pengaturan untuk karyawan. Wajib peran admin."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                identitas:
+                  type: boolean
+                legalitas:
+                  type: boolean
+                dokumen:
+                  type: boolean
+                operasional:
+                  type: boolean
+                rekanan:
+                  type: boolean
+                kategori:
+                  type: boolean
+                preferensi:
+                  type: boolean
+                ai:
+                  type: boolean
+                cadangan:
+                  type: boolean
+                bantuan:
+                  type: boolean
+      responses:
+        "200":
+          description: "Hak akses menu karyawan berhasil diperbarui"
+        "403":
+          description: "Ditolak: hanya admin yang berhak mengubah matriks akses karyawan"
+
+  /risiko/simulasi:
+    post:
+      tags:
+        - "Dashboard & Telemetri"
+      summary: "Simulasi Prediksi Risiko Kedaluwarsa (Proxy FastAPI)"
+      description: "Meneruskan parameter batch simulasi ke layanan FastAPI (POST /predict-risk) dari sisi server dengan X-Internal-Secret, atau mengembalikan simulasi stub (mode_simulasi: true) saat PREDIKSI_MODE=stub."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [qty_masuk, harga, umur_exp_hari_saat_masuk, rata_rata_penjualan_harian, kategori, satuan]
+              properties:
+                qty_masuk:
+                  type: integer
+                harga:
+                  type: number
+                umur_exp_hari_saat_masuk:
+                  type: integer
+                aturan_retur_bulan:
+                  type: integer
+                  default: 3
+                rata_rata_penjualan_harian:
+                  type: number
+                boleh_retur:
+                  type: boolean
+                  default: true
+                perlu_resep:
+                  type: boolean
+                  default: false
+                kategori:
+                  type: string
+                satuan:
+                  type: string
+      responses:
+        "200":
+          description: "Simulasi risiko kedaluwarsa berhasil dihitung"
+        "503":
+          description: "Layanan prediksi AI tidak tersedia atau timeout"
 
   /pengaturan/profil-apotek:
     get:

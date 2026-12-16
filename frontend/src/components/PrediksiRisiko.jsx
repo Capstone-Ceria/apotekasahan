@@ -207,6 +207,11 @@ export default function PrediksiRisiko() {
                 {result.risk_level}
               </span>
               <strong className="text-sm text-slate-900">Risiko: {result.risk_percentage}%</strong>
+              {result.mode_simulasi && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">
+                  Mode Simulasi
+                </span>
+              )}
             </div>
 
             <p className="text-xs sm:text-sm text-slate-700">
