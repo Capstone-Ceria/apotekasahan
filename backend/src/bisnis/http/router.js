@@ -51,9 +51,28 @@ function validasi(skema, nilai) {
   return value;
 }
 
+function buatWajibIzin(bisnis, wajibLogin) {
+  return (...kunciList) => (req, res, next) => {
+    wajibLogin(req, res, () => {
+      if (req.user && req.user.role === 'admin') return next();
+      Promise.resolve(bisnis.pengaturan.karyawanBoleh(kunciList))
+        .then((diizinkan) => {
+          if (diizinkan) return next();
+          return res.status(403).json({
+            sukses: false,
+            pesan: 'Akses fitur pengaturan ini belum diizinkan untuk akun karyawan',
+            error_kode: 'AUTH_FORBIDDEN',
+          });
+        })
+        .catch(next);
+    });
+  };
+}
+
 function buatRouterBisnis({ bisnis, auth = {}, cronSecret } = {}) {
   if (!bisnis) throw new Error('bisnis wajib diisi');
   const { wajibLogin, wajibAdmin } = { ...authDefault, ...auth };
+  const wajibIzin = buatWajibIzin(bisnis, wajibLogin);
   const rahasiaCron = typeof cronSecret === 'string' ? cronSecret.trim() : '';
   function wajibCron(req, res, next) {
     if (!rahasiaCron) {
@@ -76,10 +95,10 @@ function buatRouterBisnis({ bisnis, auth = {}, cronSecret } = {}) {
   const r = express.Router();
   const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
 
-  // ---- Pengaturan (admin) ----
-  r.get('/pengaturan', wajibAdmin, h(async (req, res) => ok(res, 'Pengaturan sistem berhasil dimuat', await bisnis.pengaturan.ambil())));
+  // ---- Pengaturan (baca semua user login; tulis cek RBAC dinamis akses_karyawan) ----
+  r.get('/pengaturan', wajibLogin, h(async (req, res) => ok(res, 'Pengaturan sistem berhasil dimuat', await bisnis.pengaturan.ambil())));
 
-  r.put('/pengaturan', wajibAdmin, h(async (req, res) => {
+  r.put('/pengaturan', wajibIzin('operasional'), h(async (req, res) => {
     const body = validasi(skema.ubahPengaturan, req.body || {});
     if (body.tanggal_acuan && !tgl.valid(body.tanggal_acuan)) {
       throw new GalatBisnis(400, 'ERR_VALIDASI', 'Validasi input gagal', [{ field: 'tanggal_acuan', pesan: 'Tanggal tidak valid' }]);
@@ -90,20 +109,27 @@ function buatRouterBisnis({ bisnis, auth = {}, cronSecret } = {}) {
     });
   }));
 
-  r.get('/pengaturan/aturan-retur', wajibAdmin, h(async (req, res) =>
+  r.get('/pengaturan/aturan-retur', wajibLogin, h(async (req, res) =>
     ok(res, 'Aturan retur per distributor berhasil dimuat', await bisnis.pengaturan.daftarAturanRetur())));
 
-  r.put('/pengaturan/aturan-retur/:distributor_id', wajibAdmin, h(async (req, res) => {
+  r.put('/pengaturan/aturan-retur/:distributor_id', wajibIzin('rekanan'), h(async (req, res) => {
     const { distributor_id } = validasi(skema.paramDistributor, req.params);
     const body = validasi(skema.ubahAturanRetur, req.body || {});
     const hasil = await bisnis.pengaturan.ubahAturanRetur(distributor_id, body);
     return ok(res, `Aturan retur berhasil diperbarui. ${hasil.total_batch_terdampak} batch terkait telah dihitung ulang batas returnya.`, hasil);
   }));
 
-  // ---- Pengaturan sekunder (Profil Apotek, Kategori, SOP -> JSON di tabel pengaturan) ----
+  // ---- Pengaturan sekunder (Profil Apotek, Kategori, SOP, Akses Karyawan -> JSON di tabel pengaturan) ----
+  r.get('/pengaturan/akses-karyawan', wajibLogin, h(async (_req, res) =>
+    ok(res, 'Hak akses menu karyawan berhasil dimuat', await bisnis.pengaturan.ambilAksesKaryawan())));
+  r.put('/pengaturan/akses-karyawan', wajibAdmin, h(async (req, res) => {
+    const body = validasi(skema.aksesKaryawan, req.body || {});
+    return ok(res, 'Hak akses menu karyawan berhasil diperbarui', await bisnis.pengaturan.simpanAksesKaryawan(body));
+  }));
+
   r.get('/pengaturan/profil', wajibLogin, h(async (_req, res) =>
     ok(res, 'Profil apotek berhasil dimuat', await bisnis.pengaturan.ambilJson('profil_apotek', null))));
-  r.put('/pengaturan/profil', wajibAdmin, h(async (req, res) => {
+  r.put('/pengaturan/profil', wajibIzin('identitas', 'legalitas', 'dokumen'), h(async (req, res) => {
     if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
       throw new GalatBisnis(400, 'ERR_VALIDASI', 'Data profil harus berupa objek');
     }
@@ -112,7 +138,7 @@ function buatRouterBisnis({ bisnis, auth = {}, cronSecret } = {}) {
 
   r.get('/pengaturan/kategori', wajibLogin, h(async (_req, res) =>
     ok(res, 'Daftar kategori obat berhasil dimuat', await bisnis.pengaturan.ambilJson('kategori_list', null))));
-  r.put('/pengaturan/kategori', wajibAdmin, h(async (req, res) => {
+  r.put('/pengaturan/kategori', wajibIzin('kategori'), h(async (req, res) => {
     const list = Array.isArray(req.body) ? req.body : req.body && req.body.items;
     if (!Array.isArray(list)) {
       throw new GalatBisnis(400, 'ERR_VALIDASI', 'Daftar kategori harus berupa array');
@@ -247,6 +273,13 @@ function buatRouterBisnis({ bisnis, auth = {}, cronSecret } = {}) {
     return ok(res, 'Analitik bulanan berhasil dimuat', await bisnis.laporan.ringkasanAnalitikBulanan({ bulan }));
   }));
 
+  // ---- Simulasi cek risiko AI (proxy backend -> FastAPI / stub) ----
+  r.post('/risiko/simulasi', wajibLogin, h(async (req, res) => {
+    const body = validasi(skema.simulasiRisiko, req.body || {});
+    const hasil = await bisnis.risiko.simulasi(body);
+    return ok(res, 'Simulasi risiko kedaluwarsa berhasil dihitung', hasil);
+  }));
+
   // ---- Usulan tambahan: hitung ulang skor yang "belum tersedia" ----
   r.post('/risiko/hitung-ulang', wajibAdmin, h(async (req, res) => {
     const body = validasi(skema.hitungUlangSkor, req.body || {});
@@ -279,4 +312,4 @@ function buatRouterBisnis({ bisnis, auth = {}, cronSecret } = {}) {
   return r;
 }
 
-module.exports = { buatRouterBisnis, authDefault };
+module.exports = { buatRouterBisnis, authDefault, buatWajibIzin };

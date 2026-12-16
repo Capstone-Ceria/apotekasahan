@@ -224,11 +224,67 @@ function buatKlienHttp({
     return hasil;
   }
 
+  async function simulasi(payload) {
+    const { res, body } = await kirimJson(url, payload, timeoutMs);
+    if (!res.ok || (body && body.sukses === false)) {
+      throw new GalatPrediksi('gagal', (body && body.detail) || `Layanan prediksi membalas HTTP ${res.status}`, body);
+    }
+    return body;
+  }
+
   return {
     nama: 'http',
     prediksi: prediksiTunggal,
     prediksiMassal,
     hangatkan,
+    simulasi,
+  };
+}
+
+function hitungSimulasiStub(data) {
+  const qty = Number(data.qty_masuk) || 1;
+  const harga = Number(data.harga) || 0;
+  const umurExp = Number(data.umur_exp_hari_saat_masuk) || 1;
+  const aturanRetur = Number(data.aturan_retur_bulan) || 0;
+  const rataHarian = Number(data.rata_rata_penjualan_harian) || 0;
+  const bolehRetur = Boolean(data.boleh_retur);
+
+  const nilaiMasuk = qty * harga;
+  const estimasiHariHabis = qty / (rataHarian + 0.01);
+  const rasioHabisVsExp = estimasiHariHabis / (umurExp + 1.0);
+  const umurEfektifReturHari = umurExp - (aturanRetur * 30);
+
+  let prob = 0.18;
+  if (rasioHabisVsExp >= 1.2) prob = 0.84;
+  else if (rasioHabisVsExp >= 0.85) prob = 0.62;
+  else if (rasioHabisVsExp >= 0.55) prob = 0.44;
+  if (!bolehRetur) prob = Math.min(0.95, prob + 0.1);
+  if (umurEfektifReturHari <= 30) prob = Math.min(0.95, prob + 0.12);
+  prob = Number(Math.max(0.05, Math.min(0.95, prob)).toFixed(4));
+
+  let level = 'AMAN';
+  let rekomendasi = 'Stok diprediksi habis terjual jauh sebelum tanggal kedaluwarsa.';
+  if (prob >= 0.7) {
+    level = 'KRITIS';
+    rekomendasi = 'Risiko kedaluwarsa sangat tinggi. Prioritaskan penjualan (FEFO), pertimbangkan diskon/promo, atau siapkan retur ke distributor sebelum melewati batas.';
+  } else if (prob >= 0.4) {
+    level = 'WASPADA';
+    rekomendasi = 'Pantau pergerakan stok secara berkala dan pastikan rak menggunakan urutan FEFO.';
+  }
+
+  return {
+    model_used: 'Stub Simulasi Backend',
+    mode_simulasi: true,
+    risk_probability: prob,
+    risk_percentage: Number((prob * 100).toFixed(2)),
+    risk_level: level,
+    rekomendasi,
+    detail_kalkulasi: {
+      nilai_masuk: nilaiMasuk,
+      estimasi_hari_habis: Number(estimasiHariHabis.toFixed(1)),
+      rasio_habis_vs_exp: Number(rasioHabisVsExp.toFixed(2)),
+      umur_efektif_retur_hari: umurEfektifReturHari,
+    },
   };
 }
 
@@ -251,6 +307,9 @@ function buatKlienStub() {
       if (f.rasio_stok_tersisa !== undefined && f.rasio_stok_tersisa < 0.2) skor = Math.max(0, skor - 0.1);
       return { sukses: true, batch_id: f.batch_id, skor_risiko: Number(skor.toFixed(4)), sumber: 'stub' };
     },
+    async simulasi(payload) {
+      return hitungSimulasiStub(payload);
+    },
   };
 }
 
@@ -259,6 +318,9 @@ function buatKlienMati(jenis = 'gagal') {
   return {
     nama: 'mati',
     async prediksi() {
+      throw new GalatPrediksi(jenis, 'Layanan prediksi dimatikan');
+    },
+    async simulasi() {
       throw new GalatPrediksi(jenis, 'Layanan prediksi dimatikan');
     },
   };

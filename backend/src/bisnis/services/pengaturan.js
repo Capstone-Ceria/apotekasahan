@@ -6,6 +6,20 @@ const retur = require('../domain/retur');
 
 const KUNCI_ANGKA = ['stok_minimum_default', 'batas_kedaluwarsa_warning_hari', 'batas_retur_warning_hari'];
 
+const DEFAULT_AKSES_KARYAWAN = Object.freeze({
+  identitas: false,
+  legalitas: false,
+  dokumen: false,
+  operasional: false,
+  rekanan: false,
+  kategori: false,
+  preferensi: true,
+  ai: true,
+  cadangan: false,
+  bantuan: true,
+});
+const DAFTAR_KUNCI_AKSES = Object.freeze(Object.keys(DEFAULT_AKSES_KARYAWAN));
+
 function buatLayananPengaturan(ctx) {
   const { repo, konfigurasi } = ctx;
 
@@ -125,7 +139,44 @@ function buatLayananPengaturan(ctx) {
     return nilai;
   }
 
-  return { ambil, ubah, daftarAturanRetur, ubahAturanRetur, ambilJson, simpanJson };
+  async function ambilAksesKaryawan() {
+    const tersimpan = await ambilJson('akses_karyawan', null);
+    const hasil = { ...DEFAULT_AKSES_KARYAWAN };
+    if (tersimpan && typeof tersimpan === 'object' && !Array.isArray(tersimpan)) {
+      for (const k of DAFTAR_KUNCI_AKSES) {
+        if (typeof tersimpan[k] === 'boolean') hasil[k] = tersimpan[k];
+      }
+    }
+    return hasil;
+  }
+
+  async function simpanAksesKaryawan(masukan = {}) {
+    const saatIni = await ambilAksesKaryawan();
+    const berikutnya = { ...saatIni };
+    for (const k of DAFTAR_KUNCI_AKSES) {
+      if (typeof masukan[k] === 'boolean') berikutnya[k] = masukan[k];
+    }
+    await simpanJson('akses_karyawan', berikutnya);
+    return berikutnya;
+  }
+
+  async function karyawanBoleh(kunciList) {
+    const daftar = Array.isArray(kunciList) ? kunciList : [kunciList];
+    const akses = await ambilAksesKaryawan();
+    return daftar.some((k) => Boolean(akses[k]));
+  }
+
+  return {
+    ambil,
+    ubah,
+    daftarAturanRetur,
+    ubahAturanRetur,
+    ambilJson,
+    simpanJson,
+    ambilAksesKaryawan,
+    simpanAksesKaryawan,
+    karyawanBoleh,
+  };
 }
 
-module.exports = { buatLayananPengaturan };
+module.exports = { buatLayananPengaturan, DEFAULT_AKSES_KARYAWAN, DAFTAR_KUNCI_AKSES };

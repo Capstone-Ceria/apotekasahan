@@ -286,4 +286,18 @@ test('prediksiMassal mengirim chunk ke /predict-risk/batch, fallback otomatis ke
   assert.equal(hasilFb.every((x) => x.ok && x.respons.kategori_risiko === 'sedang'), true);
   assert.equal(panggilanFallback.filter((u) => u.endsWith('/predict-risk/batch')).length, 1);
   assert.equal(panggilanFallback.filter((u) => u.endsWith('/predict-risk')).length, 2);
+
+  // Uji klien HTTP simulasi meneruskan payload langsung + X-Internal-Secret
+  let simulasiHeader;
+  const klienSim = buatKlienHttp({
+    baseUrl: 'http://ai.sim',
+    rahasia: 'rahasia-sim',
+    fetchFn: async (_url, opt) => {
+      simulasiHeader = opt.headers['X-Internal-Secret'];
+      return { ok: true, status: 200, json: async () => ({ model_used: 'Random Forest', risk_probability: 0.77, risk_percentage: 77, risk_level: 'KRITIS' }) };
+    },
+  });
+  const sim = await klienSim.simulasi({ qty_masuk: 50, harga: 10000, umur_exp_hari_saat_masuk: 120, aturan_retur_bulan: 3, rata_rata_penjualan_harian: 0.2, boleh_retur: true, perlu_resep: false, kategori: 'Umum', satuan: 'strip' });
+  assert.equal(simulasiHeader, 'rahasia-sim');
+  assert.equal(sim.risk_level, 'KRITIS');
 });

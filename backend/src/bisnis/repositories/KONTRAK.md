@@ -14,6 +14,7 @@ Implementasi yang ada:
 | `ambilPengaturan()` | - | objek `{ kunci: nilai }` (nilai string, seperti tabel `pengaturan`) |
 | `simpanPengaturan(obj)` | `{ kunci: nilai }` | - (upsert per kunci) |
 | `ambilDistributor(id)` | id | `{ id, kode, nama, ... }` atau `null` |
+| `buatObat(rec)` | `{ nama_obat, distributor_id, kategori?, satuan?, harga_beli_ref?, perlu_resep?, stok_minimum? }` | baris master obat baru beserta `id` & `kode_obat` |
 | `daftarAturanRetur()` | - | `[{ distributor_id, kode_distributor, nama_distributor, bulan_sebelum_kedaluwarsa (null bila belum diatur), keterangan }]` |
 | `ambilAturanRetur(distributorId)` | id | `{ distributor_id, bulan_sebelum_kedaluwarsa, keterangan }` atau `null` |
 | `simpanAturanRetur(distributorId, { bulan_sebelum_kedaluwarsa, keterangan })` | | baris tersimpan |

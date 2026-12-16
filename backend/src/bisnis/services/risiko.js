@@ -2,6 +2,7 @@
 
 const risiko = require('../domain/risiko');
 const retur = require('../domain/retur');
+const { GalatBisnis } = require('../lib/galat');
 
 const KETERANGAN_TANPA_EXP = 'Tanpa tanggal kedaluwarsa';
 
@@ -250,7 +251,18 @@ function buatLayananRisiko(ctx) {
     };
   }
 
-  return { hitungDanSimpan, hitungUlang, jalankanPembaruanMalam, statusPembaruanMalam };
+  async function simulasi(payload) {
+    if (!prediksi || typeof prediksi.simulasi !== 'function') {
+      throw new GalatBisnis(503, 'ERR_AI_TIDAK_TERSEDIA', 'Layanan simulasi prediksi risiko AI belum tersedia');
+    }
+    try {
+      return await prediksi.simulasi(payload);
+    } catch (e) {
+      throw new GalatBisnis(503, 'ERR_AI_TIDAK_TERSEDIA', (e && e.message) || 'Gagal terhubung ke layanan AI');
+    }
+  }
+
+  return { hitungDanSimpan, hitungUlang, jalankanPembaruanMalam, statusPembaruanMalam, simulasi };
 }
 
 module.exports = { buatLayananRisiko, KETERANGAN_TANPA_EXP };

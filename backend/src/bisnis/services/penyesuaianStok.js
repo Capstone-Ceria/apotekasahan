@@ -2,6 +2,9 @@
 
 const { rencanakanPenyesuaian } = require('../domain/penyesuaian');
 const retur = require('../domain/retur');
+const { STATUS_RISIKO } = require('../domain/risiko');
+const tgl = require('../lib/tanggal');
+const uang = require('../lib/uang');
 const { galat } = require('../lib/galat');
 
 /**
@@ -52,40 +55,191 @@ function buatLayananPenyesuaian(ctx) {
 
   /**
    * Opname massal (docs/03 §10.1). Tiap baris = satu transaksi sendiri, jadi baris
-   * yang salah tidak menggagalkan baris lain. Pencocokan baris:
+   * yang salah tidak menggagalkan baris lain.
+   * Pencocokan baris:
    *   1. batch_id bila ada;
-   *   2. kalau tidak, nomor_batch + nama_obat (huruf besar/kecil & spasi berlebih diabaikan), harus tepat satu.
-   * Batch tidak ditemukan dilaporkan gagal, TIDAK dibuatkan batch baru [A-30].
-   * Skor tidak dihitung ulang per baris (stok tidak memengaruhi fitur model).
+   *   2. nomor_batch (+ nama_obat bila perlu, case-insensitive), harus tepat satu;
+   *   3. bila tidak cocok batch eksisting DAN menyertakan nama_obat + tanggal_kedaluwarsa valid,
+   *      otomatis membuat obat (bila belum ada) + batch awal baru beserta log penyesuaian 0 -> jumlah_sesudah.
+   * Baris tak dikenal tanpa nama_obat/tanggal_kedaluwarsa tetap dilaporkan gagal (ERR_BATCH_TIDAK_DITEMUKAN).
    */
   async function sesuaikanMassal({ items, alasan }, pengguna) {
     const norm = (x) => String(x ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const pengaturan = await ctx.pengaturan.ambil();
     const semua = await repo.daftarBatch({});
+    const daftarObat = typeof repo.daftarObat === 'function' ? await repo.daftarObat({}) : [];
+    const daftarDist = typeof repo.daftarDistributor === 'function' ? await repo.daftarDistributor() : [];
+    const defaultDistId = daftarDist[0] ? daftarDist[0].id : null;
+
     const sudah = new Set();
     const berhasil = [];
     const gagal = [];
+    const idsBatchBaruAktif = [];
+    let jumlahDiperbarui = 0;
+    let jumlahDibuat = 0;
+
     for (let i = 0; i < items.length; i += 1) {
       const it = items[i];
       const baris = i + 1;
       try {
         let id = it.batch_id;
         if (id === undefined || id === null) {
-          const cocok = semua.filter((b) => norm(b.nomor_batch) === norm(it.nomor_batch) && (!it.nama_obat || norm(b.nama_obat) === norm(it.nama_obat)));
-          if (cocok.length === 0) throw galat.logika('ERR_BATCH_TIDAK_DITEMUKAN', 'Batch tidak ditemukan untuk nomor batch tersebut');
-          if (cocok.length > 1) throw galat.logika('ERR_PENCOCOKAN_AMBIGU', `Ada ${cocok.length} batch dengan nomor tersebut, isi nama_obat atau batch_id`);
-          id = cocok[0].id;
+          if (it.nomor_batch) {
+            const cocok = semua.filter((b) => norm(b.nomor_batch) === norm(it.nomor_batch) && (!it.nama_obat || norm(b.nama_obat) === norm(it.nama_obat)));
+            if (cocok.length > 1) throw galat.logika('ERR_PENCOCOKAN_AMBIGU', `Ada ${cocok.length} batch dengan nomor tersebut, isi nama_obat atau batch_id`);
+            if (cocok.length === 1) id = cocok[0].id;
+          } else if (it.nama_obat && it.tanggal_kedaluwarsa) {
+            const edNorm = tgl.normalisasi(it.tanggal_kedaluwarsa);
+            const cocok = semua.filter((b) => norm(b.nama_obat) === norm(it.nama_obat) && tgl.normalisasi(b.tanggal_kedaluwarsa) === edNorm);
+            if (cocok.length > 1) throw galat.logika('ERR_PENCOCOKAN_AMBIGU', `Ada ${cocok.length} batch dengan obat & ED tersebut, isi nomor_batch atau batch_id`);
+            if (cocok.length === 1) id = cocok[0].id;
+          }
         }
-        const kunciId = String(id);
-        if (sudah.has(kunciId)) throw galat.logika('ERR_BARIS_GANDA', 'Batch yang sama muncul lebih dari sekali di file');
-        sudah.add(kunciId);
-        const h = await sesuaikan({ batch_id: kunciId, jumlah_sesudah: it.jumlah_sesudah, alasan: it.alasan ?? alasan }, pengguna, { hitungSkor: false });
-        berhasil.push({ baris, batch_id: h.batch_id, jumlah_sebelum: h.jumlah_sebelum, jumlah_sesudah: h.jumlah_sesudah, selisih: h.selisih });
+
+        if (id !== undefined && id !== null) {
+          const kunciId = String(id);
+          if (sudah.has(kunciId)) throw galat.logika('ERR_BARIS_GANDA', 'Batch yang sama muncul lebih dari sekali di file');
+          sudah.add(kunciId);
+          const h = await sesuaikan({ batch_id: kunciId, jumlah_sesudah: it.jumlah_sesudah, alasan: it.alasan ?? alasan }, pengguna, { hitungSkor: false });
+          berhasil.push({
+            baris,
+            aksi: 'diperbarui',
+            batch_id: h.batch_id,
+            jumlah_sebelum: h.jumlah_sebelum,
+            jumlah_sesudah: h.jumlah_sesudah,
+            selisih: h.selisih,
+          });
+          jumlahDiperbarui += 1;
+          continue;
+        }
+
+        // Tidak cocok batch lama -> cek syarat auto-create (wajib nama_obat + tanggal_kedaluwarsa valid)
+        const namaBersih = String(it.nama_obat || '').trim();
+        if (!namaBersih || !tgl.valid(it.tanggal_kedaluwarsa)) {
+          throw galat.logika('ERR_BATCH_TIDAK_DITEMUKAN', 'Batch tidak ditemukan untuk nomor batch tersebut');
+        }
+
+        const jumlahSesudah = Number(it.jumlah_sesudah);
+        if (!Number.isInteger(jumlahSesudah) || jumlahSesudah < 0) {
+          throw galat.logika('ERR_INVALID_STOCK_VALUE', 'Jumlah stok fisik sesudah penyesuaian tidak boleh kurang dari 0');
+        }
+
+        const dibuat = await repo.transaksi(async (tx) => {
+          let obat = null;
+          if (it.obat_id !== undefined && it.obat_id !== null) {
+            obat = daftarObat.find((o) => String(o.id) === String(it.obat_id) || String(o.kode_obat || '').toUpperCase() === String(it.obat_id).toUpperCase()) || null;
+          }
+          if (!obat) {
+            obat = daftarObat.find((o) => norm(o.nama_obat) === norm(namaBersih)) || null;
+          }
+
+          const distributorId = it.distributor_id || (obat && obat.distributor_id) || defaultDistId;
+          if (!distributorId) {
+            throw galat.validasi('Distributor aktif tidak ditemukan untuk membuat batch baru');
+          }
+
+          if (!obat) {
+            if (typeof tx.buatObat !== 'function') {
+              throw galat.logika('ERR_BATCH_TIDAK_DITEMUKAN', 'Pembuatan obat otomatis belum didukung repository');
+            }
+            const hargaRef = Number.isFinite(Number(it.harga_beli_satuan)) && Number(it.harga_beli_satuan) >= 0
+              ? Number(it.harga_beli_satuan)
+              : 0;
+            obat = await tx.buatObat({
+              nama_obat: namaBersih,
+              kategori: it.kategori || 'Umum',
+              satuan: it.satuan || 'strip',
+              harga_beli_ref: hargaRef,
+              distributor_id: distributorId,
+            });
+            daftarObat.push(obat);
+          }
+
+          const aturan = await tx.ambilAturanRetur(distributorId);
+          const edNorm = tgl.normalisasi(it.tanggal_kedaluwarsa);
+          const tglMasuk = tgl.valid(it.tanggal_masuk) ? tgl.normalisasi(it.tanggal_masuk) : pengaturan.tanggal_acuan;
+          const kolom = retur.hitungKolomRetur({ tanggal_kedaluwarsa: edNorm }, aturan, pengaturan.tanggal_acuan, konfigurasi);
+          const hargaBeli = Number.isFinite(Number(it.harga_beli_satuan)) && Number(it.harga_beli_satuan) >= 0
+            ? Number(it.harga_beli_satuan)
+            : Number((obat && obat.harga_beli_ref) || 0);
+          const batchId = await tx.buatIdBerikutnya('batch');
+          const nomorBatch = String(it.nomor_batch || '').trim() || `OPN-${batchId}`;
+          const catatanBaris = it.alasan ?? alasan ?? 'Migrasi / opname stok awal';
+
+          await tx.buatBanyakBatch([
+            {
+              id: batchId,
+              obat_id: obat.id,
+              distributor_id: distributorId,
+              nomor_batch: nomorBatch,
+              tanggal_masuk: tglMasuk,
+              tanggal_kedaluwarsa: edNorm,
+              jumlah_awal: jumlahSesudah,
+              jumlah_saat_ini: jumlahSesudah,
+              harga_beli_satuan: hargaBeli,
+              nilai_total: uang.dariSen(uang.nilaiBatchSen(jumlahSesudah, hargaBeli)),
+              batas_retur: kolom.batas_retur,
+              status_retur: kolom.status_retur,
+              skor_risiko: null,
+              status_risiko: STATUS_RISIKO.BELUM,
+              keterangan: catatanBaris,
+            },
+          ], pengguna && pengguna.id);
+
+          if (jumlahSesudah === 0) {
+            await tx.perbaruiBatch(batchId, { status_aktif: false });
+          }
+
+          await tx.catatPenyesuaian({
+            batch_id: batchId,
+            jumlah_sebelum: 0,
+            jumlah_sesudah: jumlahSesudah,
+            selisih: jumlahSesudah,
+            alasan: catatanBaris,
+            user_id: pengguna && pengguna.id,
+            jenis: 'opname',
+          });
+
+          return {
+            id: batchId,
+            nomor_batch: nomorBatch,
+            nama_obat: obat.nama_obat,
+            tanggal_kedaluwarsa: edNorm,
+          };
+        });
+
+        sudah.add(String(dibuat.id));
+        semua.push(dibuat);
+        if (jumlahSesudah > 0) idsBatchBaruAktif.push(dibuat.id);
+
+        berhasil.push({
+          baris,
+          aksi: 'dibuat',
+          batch_id: dibuat.id,
+          jumlah_sebelum: 0,
+          jumlah_sesudah: jumlahSesudah,
+          selisih: jumlahSesudah,
+        });
+        jumlahDibuat += 1;
       } catch (e) {
         if (!e || e.name !== 'GalatBisnis') throw e;
         gagal.push({ baris, error_kode: e.kode, pesan: e.message });
       }
     }
-    return { total_baris: items.length, jumlah_berhasil: berhasil.length, jumlah_gagal: gagal.length, berhasil, gagal };
+
+    if (idsBatchBaruAktif.length > 0 && ctx.batchMasuk && typeof ctx.batchMasuk.setelahTersimpan === 'function') {
+      await ctx.batchMasuk.setelahTersimpan(idsBatchBaruAktif);
+    }
+
+    return {
+      total_baris: items.length,
+      jumlah_berhasil: berhasil.length,
+      jumlah_diperbarui: jumlahDiperbarui,
+      jumlah_dibuat: jumlahDibuat,
+      jumlah_gagal: gagal.length,
+      berhasil,
+      gagal,
+    };
   }
 
   return { sesuaikan, sesuaikanMassal, riwayat, daftarSemua };

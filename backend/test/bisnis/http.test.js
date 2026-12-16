@@ -21,10 +21,11 @@ function buatApp(opsi) {
   return { app, repo };
 }
 
-test('auth: tanpa login 401, karyawan ke pengaturan 403 (TC-AUTH-004)', async () => {
+test('auth: tanpa login 401, karyawan ke pengaturan tulis & dashboard 403 (TC-AUTH-004)', async () => {
   const { app } = buatApp();
   await request(app).get('/api/v1/pengingat').expect(401);
-  const r = await request(app).get('/api/v1/pengaturan').set('X-Peran', 'karyawan').expect(403);
+  await request(app).get('/api/v1/pengaturan').set('X-Peran', 'karyawan').expect(200);
+  const r = await request(app).put('/api/v1/pengaturan').set('X-Peran', 'karyawan').send({ stok_minimum_default: 15 }).expect(403);
   assert.equal(r.body.sukses, false);
   await request(app).get('/api/v1/dashboard/analitik?bulan=2026-10').set('X-Peran', 'karyawan').expect(403);
 });
@@ -122,4 +123,33 @@ test('POST /risiko/hitung-ulang (admin)', async () => {
   const { app } = buatApp();
   const r = await request(app).post('/api/v1/risiko/hitung-ulang').set('X-Peran', 'admin').send({}).expect(200);
   assert.equal(r.body.data.diproses, 3);
+});
+
+test('POST /risiko/simulasi: 401 tanpa login, 400 validasi, 200 stub (mode_simulasi=true), 503 saat AI mati', async () => {
+  const { app } = buatApp();
+  const payload = {
+    qty_masuk: 100,
+    harga: 15000,
+    umur_exp_hari_saat_masuk: 180,
+    aturan_retur_bulan: 3,
+    rata_rata_penjualan_harian: 0.3,
+    boleh_retur: true,
+    perlu_resep: false,
+    kategori: 'Obat Keras',
+    satuan: 'strip',
+  };
+
+  await request(app).post('/api/v1/risiko/simulasi').send(payload).expect(401);
+  await request(app).post('/api/v1/risiko/simulasi').set('X-Peran', 'karyawan').send({ qty_masuk: 0 }).expect(400);
+
+  const ok = await request(app).post('/api/v1/risiko/simulasi').set('X-Peran', 'karyawan').send(payload).expect(200);
+  assert.equal(ok.body.sukses, true);
+  assert.equal(ok.body.data.mode_simulasi, true);
+  assert.ok(['KRITIS', 'WASPADA', 'AMAN'].includes(ok.body.data.risk_level));
+  assert.equal(ok.body.data.detail_kalkulasi.nilai_masuk, 1500000);
+
+  const { buatKlienMati } = require('../../src/bisnis');
+  const { app: appMati } = buatApp({ prediksi: buatKlienMati('timeout') });
+  const r503 = await request(appMati).post('/api/v1/risiko/simulasi').set('X-Peran', 'karyawan').send(payload).expect(503);
+  assert.equal(r503.body.error_kode, 'ERR_AI_TIDAK_TERSEDIA');
 });

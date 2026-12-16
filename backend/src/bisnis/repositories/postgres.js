@@ -176,6 +176,43 @@ function buatRepo(exec, pool) {
         params
       );
     },
+    async buatObat(rec) {
+      await q('SELECT pg_advisory_xact_lock(hashtext($1))', ['id_seq:obat']);
+      const maksRows = await q('SELECT COALESCE(MAX(obat_id), 0) AS maks FROM obat');
+      const nextId = Number((maksRows[0] && maksRows[0].maks) || 0) + 1;
+      const kodeObat = rec.kode_obat || `OBT${String(nextId).padStart(3, '0')}`;
+      const rows = await q(
+        `INSERT INTO obat (
+           obat_id, kode_obat, nama_obat, kategori, satuan,
+           harga_beli_ref, perlu_resep, kelas_perputaran, stok_minimum, dist_id, is_active
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true)
+         RETURNING obat_id AS id,
+                   kode_obat,
+                   nama_obat,
+                   kategori,
+                   satuan,
+                   harga_beli_ref,
+                   perlu_resep,
+                   kelas_perputaran,
+                   stok_minimum,
+                   dist_id AS distributor_id,
+                   (SELECT d.nama_samaran FROM distributor d WHERE d.dist_id = obat.dist_id) AS nama_distributor`,
+        [
+          nextId,
+          kodeObat,
+          String(rec.nama_obat).trim(),
+          rec.kategori || 'Umum',
+          rec.satuan || 'strip',
+          rec.harga_beli_ref !== undefined && rec.harga_beli_ref !== null ? Number(rec.harga_beli_ref) : null,
+          Boolean(rec.perlu_resep),
+          rec.kelas_perputaran || 'sedang',
+          Number(rec.stok_minimum ?? 10),
+          rec.distributor_id,
+        ]
+      );
+      await q(`SELECT setval(pg_get_serial_sequence('public.obat', 'obat_id'), GREATEST($1::bigint, 1), true)`, [nextId]).catch(() => {});
+      return rows[0];
+    },
     async daftarDistributor() {
       return q(
         `SELECT dist_id AS id,

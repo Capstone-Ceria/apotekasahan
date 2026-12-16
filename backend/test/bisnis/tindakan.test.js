@@ -145,3 +145,41 @@ test('HTTP: POST /retur 201, /retur kosong 400, buang 422 sebelum ED, prioritas-
   assert.equal(m.body.data.jumlah_gagal, 1);
   await request(a).post('/api/v1/penyesuaian-stok/massal').send({ items: [{ jumlah_sesudah: 1 }] }).expect(400);
 });
+
+test('opname massal: otomatis membuat obat & batch baru jika nama_obat dan tanggal_kedaluwarsa valid tersedia', async () => {
+  const { bisnis, repo } = siapkan();
+  const h = await bisnis.penyesuaian.sesuaikanMassal({
+    alasan: 'Migrasi stok apotek lama',
+    items: [
+      { batch_id: 'B00001', jumlah_sesudah: 19 },
+      {
+        nomor_batch: 'MIG-2027-01',
+        nama_obat: 'Loratadine 10mg',
+        kategori: 'Antihistamin',
+        satuan: 'strip',
+        tanggal_kedaluwarsa: '2027-09-15',
+        harga_beli_satuan: 14000,
+        jumlah_sesudah: 25,
+      },
+      { nomor_batch: 'TIDAK-LENGKAP', nama_obat: 'Tanpa ED', jumlah_sesudah: 10 },
+    ],
+  }, karyawan);
+
+  assert.equal(h.total_baris, 3);
+  assert.equal(h.jumlah_berhasil, 2);
+  assert.equal(h.jumlah_diperbarui, 1);
+  assert.equal(h.jumlah_dibuat, 1);
+  assert.equal(h.jumlah_gagal, 1);
+  assert.equal(h.gagal[0].error_kode, 'ERR_BATCH_TIDAK_DITEMUKAN');
+
+  const dibuat = h.berhasil.find((b) => b.aksi === 'dibuat');
+  assert.ok(dibuat);
+  const batchBaru = await repo.ambilBatch(dibuat.batch_id);
+  assert.equal(batchBaru.nama_obat, 'Loratadine 10mg');
+  assert.equal(batchBaru.nomor_batch, 'MIG-2027-01');
+  assert.equal(batchBaru.jumlah_saat_ini, 25);
+  assert.equal(batchBaru.harga_beli_satuan, 14000);
+  const logAwal = repo._db().penyesuaian_stok.find((l) => l.batch_id === dibuat.batch_id);
+  assert.equal(logAwal.jumlah_sebelum, 0);
+  assert.equal(logAwal.jumlah_sesudah, 25);
+});

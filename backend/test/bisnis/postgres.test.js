@@ -108,3 +108,20 @@ test('catatan_kalender: filter parameter, insert, update whitelist, dan delete',
   assert.match(pool.log[0].t, /^DELETE FROM catatan_kalender\s+WHERE id = \$1/);
   assert.deepEqual(pool.log[0].p, [5]);
 });
+
+test('buatObat mengunci advisory lock, membuat kode_obat OBT###, dan menyisipkan baris master obat', async () => {
+  const pool = poolPalsu();
+  pool.query = async (t, p) => {
+    pool.log.push({ t: t.trim(), p, via: 'pool' });
+    if (t.includes('MAX(obat_id)')) return { rows: [{ maks: 212 }] };
+    return { rows: [{ id: 213, kode_obat: 'OBT213', nama_obat: 'Cetirizine 10mg' }] };
+  };
+  const repo = buatRepoPostgres(pool);
+  const res = await repo.buatObat({ nama_obat: 'Cetirizine 10mg', distributor_id: 'D01', kategori: 'Antihistamin', satuan: 'strip', harga_beli_ref: 12000 });
+  assert.equal(res.id, 213);
+  assert.match(pool.log[0].t, /pg_advisory_xact_lock/);
+  assert.match(pool.log[2].t, /^INSERT INTO obat/);
+  assert.equal(pool.log[2].p[0], 213);
+  assert.equal(pool.log[2].p[1], 'OBT213');
+  assert.equal(pool.log[2].p[9], 'D01');
+});

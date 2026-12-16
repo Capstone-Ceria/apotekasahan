@@ -95,6 +95,30 @@ function buatRepoMemori(awal = {}) {
       if (distributor_id) list = list.filter((o) => String(o.distributor_id) === String(distributor_id));
       return salin(list);
     },
+    async buatObat(rec) {
+      const maksId = db.obat.reduce((m, o) => {
+        const n = typeof o.id === 'number' ? o.id : Number(String(o.id || '').replace(/\D/g, '')) || 0;
+        return Math.max(m, n);
+      }, 0);
+      const nextId = maksId + 1;
+      const dist = db.distributor.find((d) => String(d.id) === String(rec.distributor_id));
+      const baru = {
+        id: nextId,
+        kode_obat: rec.kode_obat || `OBT${String(nextId).padStart(3, '0')}`,
+        nama_obat: String(rec.nama_obat).trim(),
+        kategori: rec.kategori || 'Umum',
+        satuan: rec.satuan || 'strip',
+        harga_beli_ref: rec.harga_beli_ref !== undefined && rec.harga_beli_ref !== null ? Number(rec.harga_beli_ref) : null,
+        perlu_resep: Boolean(rec.perlu_resep),
+        kelas_perputaran: rec.kelas_perputaran || 'sedang',
+        stok_minimum: Number(rec.stok_minimum ?? 10),
+        distributor_id: rec.distributor_id,
+        nama_distributor: dist ? dist.nama : null,
+        is_active: true,
+      };
+      db.obat.push(baru);
+      return salin(baru);
+    },
     async daftarDistributor() {
       return db.distributor
         .filter((d) => d.is_active !== false)

@@ -16,8 +16,6 @@ function formatTanggalLog(val) {
   return s.slice(0, 16);
 }
 
-const KARYAWAN_ACCESS_STORAGE_KEY = 'simaaf_karyawan_settings_access';
-
 function sanitizeActorName(name) {
   if (typeof name !== 'string' || !name.trim()) return name;
   return /anni|komisaris/i.test(name) ? 'Pemilik Apotek' : name;
@@ -175,6 +173,22 @@ export function buatLiveApi({
       }));
     },
 
+    async createObat(newObat) {
+      const res = await apiRequest('/obat', {
+        method: 'POST',
+        body: {
+          nama_obat: newObat.nama_obat || newObat.nama,
+          ...(newObat.distributor_id ? { distributor_id: String(newObat.distributor_id) } : {}),
+          ...(newObat.kategori ? { kategori: newObat.kategori } : {}),
+          ...(newObat.satuan ? { satuan: newObat.satuan } : {}),
+          ...(newObat.harga_beli_ref !== undefined ? { harga_beli_ref: Number(newObat.harga_beli_ref) } : {}),
+          ...(newObat.perlu_resep !== undefined ? { perlu_resep: Boolean(newObat.perlu_resep) } : {}),
+          ...(newObat.stok_minimum !== undefined ? { stok_minimum: Number(newObat.stok_minimum) } : {}),
+        },
+      });
+      return { sukses: true, data: res.data };
+    },
+
     async getDistributors() {
       const res = await apiRequest('/distributor');
       return (res.data || []).map((d) => ({
@@ -239,7 +253,13 @@ export function buatLiveApi({
     async simpanBatchList(newItems) {
       const payload = {
         items: (newItems || []).map((item) => ({
-          obat_id: item.obat_id,
+          ...(item.obat_id !== undefined && item.obat_id !== null && String(item.obat_id).trim() !== ''
+            ? { obat_id: item.obat_id }
+            : {}),
+          ...(item.nama_obat ? { nama_obat: item.nama_obat } : {}),
+          ...(item.satuan ? { satuan: item.satuan } : {}),
+          ...(item.kategori ? { kategori: item.kategori } : {}),
+          ...(item.perlu_resep !== undefined ? { perlu_resep: Boolean(item.perlu_resep) } : {}),
           distributor_id: item.distributor_id,
           nomor_batch: item.nomor_batch,
           tanggal_masuk: item.tanggal_masuk,
@@ -254,6 +274,7 @@ export function buatLiveApi({
         sukses: true,
         data: (res.data || []).map(mapBatchFromApi),
         pesan: res.pesan,
+        meta: res.meta,
       };
     },
 
@@ -387,6 +408,19 @@ export function buatLiveApi({
           ...(it.batch_id ? { batch_id: String(it.batch_id) } : {}),
           ...(it.nomor_batch ? { nomor_batch: String(it.nomor_batch) } : {}),
           ...(it.nama_obat ? { nama_obat: String(it.nama_obat) } : {}),
+          ...(it.obat_id !== undefined && it.obat_id !== null && String(it.obat_id).trim() !== ''
+            ? { obat_id: it.obat_id }
+            : {}),
+          ...(it.distributor_id && /^D\d{2,}$/.test(String(it.distributor_id))
+            ? { distributor_id: String(it.distributor_id) }
+            : {}),
+          ...(it.tanggal_kedaluwarsa ? { tanggal_kedaluwarsa: String(it.tanggal_kedaluwarsa).slice(0, 10) } : {}),
+          ...(it.tanggal_masuk ? { tanggal_masuk: String(it.tanggal_masuk).slice(0, 10) } : {}),
+          ...(it.harga_beli_satuan !== undefined && Number.isFinite(Number(it.harga_beli_satuan))
+            ? { harga_beli_satuan: Number(it.harga_beli_satuan) }
+            : {}),
+          ...(it.satuan ? { satuan: String(it.satuan) } : {}),
+          ...(it.kategori ? { kategori: String(it.kategori) } : {}),
           jumlah_sesudah: Math.max(0, Number(it.jumlah ?? it.jumlah_sesudah ?? 0)),
           ...(it.alasan ? { alasan: it.alasan } : {}),
         })),
@@ -395,8 +429,8 @@ export function buatLiveApi({
       const res = await apiRequest('/penyesuaian-stok/massal', { method: 'POST', body: payload });
       return {
         sukses: true,
-        updatedCount: res.data?.jumlah_berhasil ?? 0,
-        createdCount: 0,
+        updatedCount: res.data?.jumlah_diperbarui ?? res.data?.jumlah_berhasil ?? 0,
+        createdCount: res.data?.jumlah_dibuat ?? 0,
         failedCount: res.data?.jumlah_gagal ?? 0,
         total: res.data?.total_baris ?? items.length,
         detail: res.data,
@@ -460,20 +494,8 @@ export function buatLiveApi({
 
     // ---- Pengaturan operasional & profil/kategori/SOP ----
     async getSettings() {
-      try {
-        const res = await apiRequest('/pengaturan');
-        return { ...INITIAL_SETTINGS, ...(res.data || {}) };
-      } catch (err) {
-        // Karyawan tidak memiliki akses GET /pengaturan (403); ambil tanggal_acuan dari /batches
-        if (err && err.status === 403) {
-          const bRes = await apiRequest('/batches', { query: { limit: 1 } }).catch(() => null);
-          return {
-            ...INITIAL_SETTINGS,
-            tanggal_acuan: bRes?.meta?.tanggal_acuan || INITIAL_SETTINGS.tanggal_acuan,
-          };
-        }
-        throw err;
-      }
+      const res = await apiRequest('/pengaturan');
+      return { ...INITIAL_SETTINGS, ...(res.data || {}) };
     },
 
     async updateSettings(newSettings) {
@@ -548,9 +570,8 @@ export function buatLiveApi({
 
     async getKaryawanSettingsAccess() {
       try {
-        const raw = localStorage.getItem(KARYAWAN_ACCESS_STORAGE_KEY);
-        const parsed = raw ? JSON.parse(raw) : {};
-        return { ...DEFAULT_KARYAWAN_SETTINGS_ACCESS, ...(parsed || {}) };
+        const res = await apiRequest('/pengaturan/akses-karyawan');
+        return { ...DEFAULT_KARYAWAN_SETTINGS_ACCESS, ...(res.data || {}) };
       } catch {
         return { ...DEFAULT_KARYAWAN_SETTINGS_ACCESS };
       }
@@ -558,12 +579,14 @@ export function buatLiveApi({
 
     async saveKaryawanSettingsAccess(nextAccess) {
       const merged = { ...DEFAULT_KARYAWAN_SETTINGS_ACCESS, ...(nextAccess || {}) };
-      try {
-        localStorage.setItem(KARYAWAN_ACCESS_STORAGE_KEY, JSON.stringify(merged));
-      } catch (e) {
-        console.error('Gagal menyimpan akses karyawan:', e);
-      }
-      return { sukses: true, data: merged };
+      const res = await apiRequest('/pengaturan/akses-karyawan', {
+        method: 'PUT',
+        body: merged,
+      });
+      return {
+        sukses: true,
+        data: { ...DEFAULT_KARYAWAN_SETTINGS_ACCESS, ...(res.data || merged) },
+      };
     },
 
     // ---- Hitung ulang skor risiko AI ----
