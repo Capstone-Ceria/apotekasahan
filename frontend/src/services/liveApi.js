@@ -109,6 +109,7 @@ function mapPengingatItem(i) {
     skor_risiko: i.skor_risiko === null || i.skor_risiko === undefined ? null : Number(i.skor_risiko),
     status_risiko: i.status_risiko_tampil || i.status_risiko || 'belum_tersedia',
     urgensi: i.urgensi || 'normal',
+    prioritas_jual: Boolean(i.prioritas_jual),
     aksi_disarankan: i.aksi_disarankan || null,
     pesan_peringatan: i.pesan_peringatan || null,
   };
@@ -190,8 +191,8 @@ export function buatLiveApi({
       await clearLocalApiCache();
       await Promise.all([
         apiRequest('/pengaturan', { forceRefresh: true }),
-        apiRequest('/pengingat', { query: { tampilan: 'per_batch' }, forceRefresh: true }),
-        apiRequest('/batches', { query: { limit: 1000, hanya_aktif: true }, forceRefresh: true }),
+        apiRequest('/pengingat', { query: { tipe: 'semua' }, forceRefresh: true }),
+        this.getBatches({ forceRefresh: true }),
         apiRequest('/distributor', { forceRefresh: true }),
         apiRequest('/obat', { forceRefresh: true }),
       ]);
@@ -203,7 +204,9 @@ export function buatLiveApi({
       const res = await apiRequest('/obat');
       return (res.data || []).map((o) => ({
         id: o.id,
+        kode: o.kode_obat,
         kode_obat: o.kode_obat,
+        nama: o.nama_obat,
         nama_obat: o.nama_obat,
         kategori: o.kategori,
         satuan: o.satuan,
@@ -231,8 +234,10 @@ export function buatLiveApi({
       return { sukses: true, data: res.data };
     },
 
-    async getDistributors() {
-      const res = await apiRequest('/distributor');
+    async getDistributors(opts = {}) {
+      const res = await apiRequest('/distributor', {
+        forceRefresh: Boolean(opts?.forceRefresh),
+      });
       return (res.data || []).map((d) => ({
         id: d.id,
         kode: d.kode || d.id,
@@ -261,32 +266,56 @@ export function buatLiveApi({
           keterangan_retur: newPbf.keterangan || '',
         },
       });
-      const updated = await this.getDistributors();
+      const updated = await this.getDistributors({ forceRefresh: true });
       return { sukses: true, data: updated };
     },
 
     async deleteDistributor(id) {
       await apiRequest(`/distributor/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      const updated = await this.getDistributors();
+      const updated = await this.getDistributors({ forceRefresh: true });
       return { sukses: true, data: updated };
     },
 
     // ---- Inventori batch ----
     async getBatches(filters = {}) {
-      const query = {
+      const baseQuery = {
         limit: 500,
-        page: 1,
         hanya_aktif: filters.hanya_aktif === false ? 'false' : 'true',
       };
-      if (filters.search) query.search = filters.search;
-      if (filters.distributor_id) query.distributor_id = filters.distributor_id;
-      if (filters.status_risiko && filters.status_risiko !== 'semua') query.status_risiko = filters.status_risiko;
-      if (filters.status_retur && filters.status_retur !== 'semua') query.status_retur = filters.status_retur;
+      if (filters.search) baseQuery.search = filters.search;
+      if (filters.distributor_id) baseQuery.distributor_id = filters.distributor_id;
+      if (filters.status_risiko && filters.status_risiko !== 'semua') baseQuery.status_risiko = filters.status_risiko;
+      if (filters.status_retur && filters.status_retur !== 'semua') baseQuery.status_retur = filters.status_retur;
 
-      const res = await apiRequest('/batches', { query });
+      const forceRefresh = Boolean(filters.forceRefresh);
+      const res = await apiRequest('/batches', {
+        query: { ...baseQuery, page: 1 },
+        forceRefresh,
+      });
+
+      let allRows = Array.isArray(res.data) ? [...res.data] : [];
+      const totalHalaman = Number(res.meta?.total_halaman || 1);
+      if (totalHalaman > 1) {
+        const extraReqs = [];
+        for (let p = 2; p <= totalHalaman; p += 1) {
+          extraReqs.push(
+            apiRequest('/batches', {
+              query: { ...baseQuery, page: p },
+              forceRefresh,
+            })
+          );
+        }
+        const extraResponses = await Promise.all(extraReqs);
+        for (const extra of extraResponses) {
+          if (Array.isArray(extra?.data)) {
+            allRows = allRows.concat(extra.data);
+          }
+        }
+      }
+
       return {
         sukses: true,
-        data: (res.data || []).map(mapBatchFromApi),
+        data: allRows.map(mapBatchFromApi),
         tanggal_acuan: res.meta?.tanggal_acuan || INITIAL_SETTINGS.tanggal_acuan,
         meta: res.meta,
       };
@@ -322,10 +351,36 @@ export function buatLiveApi({
 
     // Ekstraksi faktur foto tetap memakai parser frontend / sampel simulasi
     async ekstrakFakturFoto() {
-      await new Promise((r) => setTimeout(r, 900));
+      const [distList, obatList] = await Promise.all([
+        this.getDistributors().catch(() => []),
+        this.getObatList().catch(() => []),
+      ]);
+      await new Promise((r) => setTimeout(r, 600));
+      const dist = distList[0] || null;
+      const sampleItems = SAMPLE_FAKTUR_EXTRACTION.items.map((it, idx) => {
+        const refObat = obatList[idx] || null;
+        if (!refObat) {
+          return {
+            ...it,
+            obat_id: '',
+          };
+        }
+        return {
+          ...it,
+          obat_id: refObat.id,
+          nama_obat: refObat.nama_obat,
+          satuan: refObat.satuan || it.satuan,
+          harga_beli_satuan: refObat.harga_beli_ref > 0 ? refObat.harga_beli_ref : it.harga_beli_satuan,
+        };
+      });
       return {
         sukses: true,
-        data: SAMPLE_FAKTUR_EXTRACTION,
+        data: {
+          ...SAMPLE_FAKTUR_EXTRACTION,
+          distributor_id: dist ? dist.id : 'D01',
+          nama_distributor: dist ? dist.nama : SAMPLE_FAKTUR_EXTRACTION.nama_distributor,
+          items: sampleItems,
+        },
         pesan: 'Foto faktur berhasil dipindai dan diproses.',
       };
     },
@@ -490,8 +545,11 @@ export function buatLiveApi({
     },
 
     // ---- Dashboard analitik bulanan ----
-    async getDashboardAnalytics(bulan) {
-      const res = await apiRequest('/dashboard/analitik', { query: { bulan } });
+    async getDashboardAnalytics(bulan, opts = {}) {
+      const res = await apiRequest('/dashboard/analitik', {
+        query: { bulan },
+        forceRefresh: Boolean(opts?.forceRefresh),
+      });
       return res.data;
     },
 
@@ -558,6 +616,7 @@ export function buatLiveApi({
           ...(keterangan !== null ? { keterangan } : {}),
         },
       });
+      await this.getDistributors({ forceRefresh: true }).catch(() => null);
       return { sukses: true, data: res.data, pesan: res.pesan };
     },
 

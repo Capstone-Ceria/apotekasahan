@@ -28,7 +28,7 @@ export function BottomNav({ activePage, setActivePage, urgentCount = 0 }) {
         { id: 'faktur', label: 'Faktur', icon: FileSpreadsheet },
         { id: 'inventori', label: 'Stok', icon: Boxes },
         { id: 'pengingat', label: 'Retur', icon: BellRing, badge: urgentCount },
-        { id: 'penyesuaian', label: 'Opname', icon: ClipboardCheck },
+        { id: 'lainnya', label: 'Lainnya', icon: LayoutGrid, isMore: true },
       ]
     : [
         { id: 'faktur', label: 'Faktur', icon: FileSpreadsheet },
@@ -39,6 +39,16 @@ export function BottomNav({ activePage, setActivePage, urgentCount = 0 }) {
       ];
 
   const moreItems = [
+    ...(isAdmin
+      ? [
+          {
+            id: 'penyesuaian',
+            label: 'Stok Opname',
+            desc: 'Cek fisik rak & migrasi stok',
+            icon: ClipboardCheck,
+          },
+        ]
+      : []),
     {
       id: 'prediksi-risiko',
       label: 'Cek Risiko AI',
@@ -65,16 +75,11 @@ export function BottomNav({ activePage, setActivePage, urgentCount = 0 }) {
     },
   ];
 
-  const isMoreActive =
-    !isAdmin &&
-    (activePage === 'prediksi-risiko' ||
-      activePage === 'laporan' ||
-      activePage === 'kalender' ||
-      activePage === 'pengaturan');
+  const isMoreActive = moreItems.some((item) => item.id === activePage);
 
   return (
     <>
-      {showMoreMenu && !isAdmin && (
+      {showMoreMenu && (
         <div
           className="fixed inset-0 z-40 bg-slate-900/25 backdrop-blur-[1px] md:hidden"
           onClick={() => setShowMoreMenu(false)}

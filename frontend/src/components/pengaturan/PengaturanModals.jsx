@@ -51,7 +51,6 @@ export function AddPbfModal({ isOpen, newPbf, setNewPbf, onSubmit, onClose }) {
               >
                 <option value="0">0 Bulan (Tanpa Retur)</option>
                 <option value="1">1 Bulan Sebelum Exp</option>
-                <option value="2">2 Bulan Sebelum Exp</option>
                 <option value="3">3 Bulan Sebelum Exp</option>
                 <option value="6">6 Bulan Sebelum Exp</option>
               </select>

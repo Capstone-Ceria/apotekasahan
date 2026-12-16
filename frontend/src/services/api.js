@@ -1197,6 +1197,27 @@ const mockApi = {
     return this.getCacheInfo();
   },
 
+  async hitungUlangRisiko(opsi = {}) {
+    await new Promise((r) => setTimeout(r, 350));
+    const batches = getStorage(STORAGE_KEYS.BATCHES, INITIAL_BATCHES);
+    const settings = getStorage(STORAGE_KEYS.SETTINGS, INITIAL_SETTINGS);
+    let updated = 0;
+    const next = batches.map((b) => {
+      if (!isBatchActive(b)) return b;
+      if (opsi?.hanya_belum_tersedia && b.status_risiko && b.status_risiko !== 'belum_tersedia') {
+        return b;
+      }
+      updated += 1;
+      return normalizeBatchForDate(b, settings.tanggal_acuan);
+    });
+    setStorage(STORAGE_KEYS.BATCHES, next);
+    return {
+      sukses: true,
+      data: { total: updated, sukses: updated, fallback: 0 },
+      pesan: `${updated} skor berhasil dihitung ulang.`,
+    };
+  },
+
   async resetDemoData() {
     setStorage(STORAGE_KEYS.BATCHES, INITIAL_BATCHES);
     setStorage(STORAGE_KEYS.SETTINGS, INITIAL_SETTINGS);

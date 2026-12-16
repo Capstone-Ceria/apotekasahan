@@ -163,7 +163,7 @@ function invalidationPrefixesForMutation(normPath) {
   if (normPath === '/pengaturan/sop') return ['/pengaturan/sop'];
   if (normPath === '/pengaturan/akses-karyawan') return ['/pengaturan/akses-karyawan'];
   if (normPath === '/pengaturan' || normPath.startsWith('/pengaturan/')) {
-    return ['/pengaturan', '/batches', '/pengingat', '/kalender/milestones', '/dashboard/analitik'];
+    return ['/pengaturan', '/distributor', '/batches', '/pengingat', '/kalender/milestones', '/dashboard/analitik'];
   }
   if (normPath === '/distributor' || normPath.startsWith('/distributor/')) {
     return ['/distributor', '/pengaturan/aturan-retur', '/batches', '/pengingat', '/kalender/milestones', '/dashboard/analitik'];

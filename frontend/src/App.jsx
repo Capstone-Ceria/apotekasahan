@@ -28,6 +28,7 @@ function MainApp() {
   const [urgentReturCount, setUrgentReturCount] = useState(0);
   const [dataVersion, setDataVersion] = useState(0);
   const [refreshEpoch, setRefreshEpoch] = useState(0);
+  const [privacyEpoch, setPrivacyEpoch] = useState(0);
   const [preselectedBatch, setPreselectedBatch] = useState(null);
   const [focusedQuery, setFocusedQuery] = useState('');
   const [logoUrl, setLogoUrl] = useState(() => {
@@ -47,17 +48,31 @@ function MainApp() {
   // Muat data pengaturan & hitung badge pengingat mendesak
   const refreshBadgeAndSettings = async () => {
     try {
-      const [settings, pengingat] = await Promise.all([
+      const [settings, pengingat, prof] = await Promise.all([
         api.getSettings(),
-        api.getPengingat()
+        api.getPengingat(),
+        api.getProfile().catch(() => null),
       ]);
       setTanggalAcuan(settings.tanggal_acuan);
       setUrgentReturCount(pengingat.ringkasan.total_mendesak_retur);
+      if (prof?.logo_url && !prof.logo_url.startsWith('/logo-')) {
+        setLogoUrl((curr) => {
+          if (curr) return curr;
+          localStorage.setItem('simaaf_logo_url', prof.logo_url);
+          return prof.logo_url;
+        });
+      }
       setDataVersion((v) => v + 1);
     } catch (e) {
       console.error(e);
     }
   };
+
+  useEffect(() => {
+    const onPrivacyChanged = () => setPrivacyEpoch((v) => v + 1);
+    window.addEventListener('simaaf:privacy-changed', onPrivacyChanged);
+    return () => window.removeEventListener('simaaf:privacy-changed', onPrivacyChanged);
+  }, []);
 
   // Paksa sinkronisasi ulang dari Supabase (saat tombol hubungkan ulang ditekan)
   const handleReconnectSync = async () => {
@@ -187,7 +202,7 @@ function MainApp() {
       logoUrl={logoUrl}
       onReconnectSync={handleReconnectSync}
     >
-      <div key={`${currentPage}-${refreshEpoch}`}>
+      <div key={`${currentPage}-${refreshEpoch}`} data-privacy-epoch={privacyEpoch}>
       {currentPage === 'dashboard' && isAdmin && (
         <DashboardAnalitikPage tanggalAcuan={tanggalAcuan} />
       )}

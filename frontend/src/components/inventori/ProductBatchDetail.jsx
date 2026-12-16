@@ -105,7 +105,8 @@ export function ProductBatchDetail({
       <div className="space-y-2.5">
         {selectedProduct.batches.map((b, idx) => {
           const batchSisaHariRetur = hitungSelisihHari(b.batas_retur, tanggalAcuan);
-          const isExpiredEd = hitungSelisihHari(b.tanggal_kedaluwarsa, tanggalAcuan) <= 0;
+          const batchSisaHariExp = hitungSelisihHari(b.tanggal_kedaluwarsa, tanggalAcuan);
+          const isExpiredEd = batchSisaHariExp !== null && batchSisaHariExp <= 0;
           const active = isBatchActive(b);
 
           return (
@@ -167,7 +168,9 @@ export function ProductBatchDetail({
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 block">Tgl Kedaluwarsa</span>
-                  <strong className="text-slate-900 tabular-nums">{b.tanggal_kedaluwarsa}</strong>
+                  <strong className="text-slate-900 tabular-nums">
+                    {b.tanggal_kedaluwarsa || 'Tanpa ED'}
+                  </strong>
                 </div>
                 <div className="col-span-2 sm:col-span-1">
                   <span className="text-[10px] text-slate-400 block">Batas Retur PBF</span>

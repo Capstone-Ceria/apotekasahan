@@ -58,11 +58,21 @@ export function Header({
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [showNotif]);
 
-  const handleQuickSwitchRole = () => {
-    if (isAdmin) {
-      login('karyawan@apotek.local', 'karyawan123');
-    } else {
-      login('admin@apotek.local', 'admin123');
+  const [switchingRole, setSwitchingRole] = useState(false);
+
+  const handleQuickSwitchRole = async () => {
+    if (switchingRole) return;
+    setSwitchingRole(true);
+    try {
+      if (isAdmin) {
+        await login('karyawan@apotek.local', 'karyawan123');
+      } else {
+        await login('admin@apotek.local', 'admin123');
+      }
+    } catch (err) {
+      console.warn('Gagal beralih peran cepat:', err?.message || err);
+    } finally {
+      setSwitchingRole(false);
     }
   };
 

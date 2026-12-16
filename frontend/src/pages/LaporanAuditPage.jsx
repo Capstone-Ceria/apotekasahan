@@ -2,6 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
 import { formatRupiah } from '../utils/formatters';
 import { exportToExcelCsv } from '../utils/fileTools';
+import {
+  exportToPdf,
+  exportToExcelWorkbook,
+  exportToWordDocx,
+  exportToJsonFile,
+  printTableDocument,
+} from '../utils/exportDocuments';
 import { ExportButtonsBar } from '../components/common/ExportButtonsBar';
 import {
   FileBarChart2,
@@ -123,7 +130,7 @@ function buildUnifiedAuditRecords(stockLogs, returnLogs, disposalLogs, batches) 
       category: 'pemusnahan',
       nama_obat: entry.nama_obat || '-',
       nomor_batch: entry.nomor_batch || '-',
-      nama_distributor: batchById.get(Number(entry.batch_id))?.nama_distributor || '-',
+      nama_distributor: batchById.get(String(entry.batch_id))?.nama_distributor || '-',
       jumlah_sebelum: '-',
       jumlah_sesudah: '-',
       selisih: -(Number(entry.jumlah_dibuang) || 0),
@@ -208,11 +215,13 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
         if (!matchText) return false;
       }
 
-      if (petugasFilter === 'pemilik') {
-        if (!rec.petugas.toLowerCase().includes('pemilik')) return false;
-      } else if (petugasFilter === 'karyawan') {
-        const p = rec.petugas.toLowerCase();
-        if (!p.includes('karyawan') && !p.includes('staf') && !p.includes('shift')) return false;
+      if (petugasFilter !== 'semua') {
+        const p = rec.petugas.toLowerCase().trim();
+        const isOwner = p.includes('pemilik') || p.includes('admin');
+        const isSystem = !p || p === '-' || p === 'petugas apotek';
+        if (petugasFilter === 'pemilik' && !isOwner) return false;
+        if (petugasFilter === 'karyawan' && (isOwner || isSystem)) return false;
+        if (petugasFilter === 'sistem' && !isSystem) return false;
       }
 
       if (dampakFilter === 'berkurang' && rec.selisih >= 0) return false;
@@ -281,8 +290,7 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
     return Object.values(map).sort((a, b) => b.returNilai - a.returNilai || b.nilaiAktif - a.nilaiAktif);
   }, [batches, returnLogs]);
 
-  const handleExportFilteredCsv = () => {
-    if (filteredRecords.length === 0) return;
+  const buildAuditExportPayload = () => {
     const headers = [
       'Waktu',
       'Jenis Laporan',
@@ -310,11 +318,72 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
       r.petugas,
     ]);
     const suffix = activeCategory === 'semua' ? 'lengkap' : activeCategory;
-    exportToExcelCsv(
-      `laporan_audit_${suffix}_${new Date().toISOString().split('T')[0]}.csv`,
+    const dateStamp = new Date().toISOString().split('T')[0];
+    const baseName = `laporan_audit_${suffix}_${dateStamp}`;
+    const title = `Laporan & Riwayat Audit (${CATEGORY_META[activeCategory]?.label || 'Semua Kategori'})`;
+    const subtitle = `${filteredRecords.length} catatan audit`;
+    return { headers, rows, baseName, title, subtitle };
+  };
+
+  const handleExportFilteredCsv = () => {
+    if (filteredRecords.length === 0) return;
+    const { headers, rows, baseName } = buildAuditExportPayload();
+    exportToExcelCsv(`${baseName}.csv`, headers, rows);
+  };
+
+  const handleExportPdf = async () => {
+    if (filteredRecords.length === 0) return;
+    const { headers, rows, baseName, title, subtitle } = buildAuditExportPayload();
+    await exportToPdf({ filename: baseName, title, subtitle, headers, rows });
+  };
+
+  const handleExportWord = async () => {
+    if (filteredRecords.length === 0) return;
+    const { headers, rows, baseName, title, subtitle } = buildAuditExportPayload();
+    await exportToWordDocx({ filename: baseName, title, subtitle, headers, rows });
+  };
+
+  const handleExportExcel = async () => {
+    if (filteredRecords.length === 0) return;
+    const { headers, rows, baseName } = buildAuditExportPayload();
+    await exportToExcelWorkbook({
+      filename: baseName,
+      sheetName: 'Laporan Audit',
       headers,
-      rows
-    );
+      rows,
+      bookType: 'xls',
+    });
+  };
+
+  const handleExportXlsx = async () => {
+    if (filteredRecords.length === 0) return;
+    const { headers, rows, baseName } = buildAuditExportPayload();
+    await exportToExcelWorkbook({
+      filename: baseName,
+      sheetName: 'Laporan Audit',
+      headers,
+      rows,
+      bookType: 'xlsx',
+    });
+  };
+
+  const handleExportJson = () => {
+    if (filteredRecords.length === 0) return;
+    const { headers, rows, baseName, title, subtitle } = buildAuditExportPayload();
+    exportToJsonFile({
+      filename: baseName,
+      title,
+      subtitle,
+      headers,
+      rows,
+      records: filteredRecords,
+    });
+  };
+
+  const handlePrintAudit = () => {
+    if (filteredRecords.length === 0) return;
+    const { headers, rows, title, subtitle } = buildAuditExportPayload();
+    printTableDocument({ title, subtitle, headers, rows });
   };
 
   const categoryTabs = [
@@ -361,7 +430,13 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
       <ExportButtonsBar
         title={`Ekspor Laporan Audit (${filteredRecords.length} Catatan)`}
         subtitle="Pilih format dokumen (PDF, Word, Excel, XLSX, CSV, JSON, atau Cetak)."
+        onExportPdf={handleExportPdf}
+        onExportWord={handleExportWord}
+        onExportExcel={handleExportExcel}
+        onExportXlsx={handleExportXlsx}
         onExportCsv={handleExportFilteredCsv}
+        onExportJson={handleExportJson}
+        onPrint={handlePrintAudit}
         csvTestId="laporan-export-csv"
         disabled={filteredRecords.length === 0}
       />
@@ -486,6 +561,7 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
                 { id: 'semua', label: 'Semua' },
                 { id: 'pemilik', label: 'Pemilik' },
                 { id: 'karyawan', label: 'Karyawan' },
+                { id: 'sistem', label: 'Sistem' },
               ].map((opt) => (
                 <button
                   key={opt.id}

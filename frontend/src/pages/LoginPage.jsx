@@ -215,7 +215,7 @@ export function LoginPage({ onSuccess, logoUrl }) {
                       <div>
                         <span className="text-[11px] font-bold text-slate-500">Simulasi Pengajuan Retur Batch</span>
                         <p className="text-base font-black text-slate-950 tabular-nums">
-                          {formatRupiah(totalTerselamatkan)}{' '}
+                          {formatRupiah(totalTerselamatkan, { allowMask: false })}{' '}
                           <span className="text-xs font-bold text-emerald-700">terselamatkan</span>
                         </p>
                       </div>
@@ -247,7 +247,7 @@ export function LoginPage({ onSuccess, logoUrl }) {
                               <p className="text-xs font-extrabold text-slate-900 truncate">{item.nama}</p>
                               <p className="text-[11px] text-slate-500 truncate">{item.pbf} • {item.sisa}</p>
                               <p className="text-xs font-black text-emerald-700 mt-0.5 tabular-nums">
-                                {formatRupiah(item.nilai)}
+                                {formatRupiah(item.nilai, { allowMask: false })}
                               </p>
                             </div>
                             <span
