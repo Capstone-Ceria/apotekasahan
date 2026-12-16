@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { api } from '../services/api';
+import { api, USE_MOCK } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import {
   parseUploadedDocument,
@@ -282,10 +282,12 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
                 Stok Opname<span className="hidden sm:inline"> &amp; Migrasi Cepat</span>
               </h2>
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                  <span className="sm:hidden">Simulasi</span>
-                  <span className="hidden sm:inline">Data Simulasi</span>
-                </span>
+                {USE_MOCK && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                    <span className="sm:hidden">Simulasi</span>
+                    <span className="hidden sm:inline">Data Simulasi</span>
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 tabular-nums">
                   <PackageCheck className="w-3 h-3 text-emerald-600" />
                   <span>{totalOpnameCount} Log</span>

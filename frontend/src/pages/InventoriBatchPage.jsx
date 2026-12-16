@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { api, hitungSelisihHari, isBatchActive } from '../services/api';
+import { api, USE_MOCK, hitungSelisihHari, isBatchActive } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { StatusReturBadge, StatusRisikoBadge } from '../components/common/StatusBadge';
 import { BatchActionModal } from '../components/retur/BatchActionModal';
@@ -7,7 +7,7 @@ import { BeritaAcaraModal } from '../components/retur/BeritaAcaraModal';
 import { FilterBatchModal, CreateFolderModal } from '../components/inventori/InventoriModals';
 import { ProductBatchDetail } from '../components/inventori/ProductBatchDetail';
 import { exportToExcelCsv, parseUploadedDocument } from '../utils/fileTools';
-import { formatRupiah, readJsonStorage, writeJsonStorage } from '../utils/formatters';
+import { formatRupiah } from '../utils/formatters';
 import {
   DEFAULT_RACK_FOLDERS,
   FOLDER_TONE_STYLES,
@@ -71,12 +71,8 @@ export function InventoriBatchPage({
   const [selectedProductKey, setSelectedProductKey] = useState(null);
   const [searchResultLayout, setSearchResultLayout] = useState('flat');
 
-  const [rackFolders, setRackFolders] = useState(() =>
-    readJsonStorage('simaaf_rack_folders', DEFAULT_RACK_FOLDERS)
-  );
-  const [batchFolderMap, setBatchFolderMap] = useState(() =>
-    readJsonStorage('simaaf_batch_folder_map', {})
-  );
+  const [rackFolders, setRackFolders] = useState(DEFAULT_RACK_FOLDERS);
+  const [batchFolderMap, setBatchFolderMap] = useState({});
   const [showCreateFolderModal, setShowCreateFolderModal] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [newFolderTone, setNewFolderTone] = useState('emerald');
@@ -84,12 +80,13 @@ export function InventoriBatchPage({
   const loadData = async () => {
     setLoading(true);
     try {
-      const [batchRes, distRes, oList, sData, prof] = await Promise.all([
+      const [batchRes, distRes, oList, sData, prof, rackCfg] = await Promise.all([
         api.getBatches(),
         api.getDistributors(),
         api.getObatList(),
         api.getSettings(),
         api.getProfile(),
+        api.getRackConfig().catch(() => null),
       ]);
       setAllBatches(batchRes.data || []);
       if (batchRes.tanggal_acuan || sData?.tanggal_acuan) {
@@ -99,6 +96,14 @@ export function InventoriBatchPage({
       setApotekProfile(prof || null);
       setDistributors(distRes || []);
       setObatList(oList || []);
+      if (rackCfg) {
+        if (Array.isArray(rackCfg.folders) && rackCfg.folders.length > 0) {
+          setRackFolders(rackCfg.folders);
+        }
+        if (rackCfg.batch_map && typeof rackCfg.batch_map === 'object') {
+          setBatchFolderMap(rackCfg.batch_map);
+        }
+      }
     } catch (err) {
       console.error('Gagal mengambil data inventori:', err);
     } finally {
@@ -300,13 +305,22 @@ export function InventoriBatchPage({
     [allBatches]
   );
 
-  const handleMoveBatchToRack = (batchId, folderId) => {
+  const handleMoveBatchToRack = async (batchId, folderId) => {
+    const prev = batchFolderMap;
     const next = { ...batchFolderMap, [String(batchId)]: folderId };
     setBatchFolderMap(next);
-    writeJsonStorage('simaaf_batch_folder_map', next);
+    try {
+      await api.saveRackConfig({ folders: rackFolders, batch_map: next });
+    } catch (err) {
+      setBatchFolderMap(prev);
+      setImportNotice({
+        type: 'error',
+        text: err?.message || 'Gagal menyimpan pemetaan rak ke server.',
+      });
+    }
   };
 
-  const handleCreateCustomFolder = (e) => {
+  const handleCreateCustomFolder = async (e) => {
     e.preventDefault();
     if (!newFolderName.trim()) return;
     const item = {
@@ -314,15 +328,24 @@ export function InventoriBatchPage({
       name: newFolderName.trim(),
       tone: newFolderTone,
     };
+    const prev = rackFolders;
     const next = [...rackFolders, item];
     setRackFolders(next);
-    writeJsonStorage('simaaf_rack_folders', next);
     setGroupMode('rak');
     setActiveFolderId(null);
     setSelectedProductKey(null);
     setNewFolderName('');
     setShowCreateFolderModal(false);
-    setImportNotice({ type: 'success', text: `Folder rak "${item.name}" berhasil dibuat.` });
+    try {
+      await api.saveRackConfig({ folders: next, batch_map: batchFolderMap });
+      setImportNotice({ type: 'success', text: `Folder rak "${item.name}" berhasil dibuat.` });
+    } catch (err) {
+      setRackFolders(prev);
+      setImportNotice({
+        type: 'error',
+        text: err?.message || 'Gagal menyimpan folder rak ke server.',
+      });
+    }
   };
 
   const handleExportExcel = () => {
@@ -609,9 +632,11 @@ export function InventoriBatchPage({
                 <h2 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
                   Stok &amp; Folder Obat
                 </h2>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold shrink-0">
-                  Data Simulasi
-                </span>
+                {USE_MOCK && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold shrink-0">
+                    Data Simulasi
+                  </span>
+                )}
               </div>
               <p className="text-[11px] text-slate-500 font-medium truncate tabular-nums">
                 {allProducts.length} produk • {allBatches.length} batch • {formatRupiah(totalPortfolioNilai)}

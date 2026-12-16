@@ -41,6 +41,9 @@ const bisnis = buatBisnis({
   konfigurasi: { risiko: { jadwalMalam } },
 });
 
+const cacheAktif = String(env.CACHE_ENABLED ?? 'true').toLowerCase() !== 'false';
+const cacheTtlMs = Number(env.CACHE_TTL_MS) > 0 ? Number(env.CACHE_TTL_MS) : undefined;
+
 const app = buatApp({
   bisnis,
   repo,
@@ -49,9 +52,14 @@ const app = buatApp({
   cronSecret: env.CRON_SECRET,
   asalCors: (env.CORS_ORIGIN || '').split(',').map((s) => s.trim()).filter(Boolean),
   izinkanHeaderPeran: env.IZINKAN_HEADER_PERAN === 'true',
+  cacheOpsi: { aktif: cacheAktif, ...(cacheTtlMs ? { ttlMs: cacheTtlMs } : {}) },
 });
 
-const penjadwal = buatPenjadwalRisiko({ risiko: bisnis.risiko, konfigurasi: bisnis.konfigurasi });
+const penjadwal = buatPenjadwalRisiko({
+  risiko: bisnis.risiko,
+  konfigurasi: bisnis.konfigurasi,
+  onSelesai: () => app.locals.cacheApi?.bersihkanSemua(),
+});
 if (bisnis.konfigurasi.risiko.jadwalMalam.aktif) {
   penjadwal.mulai();
 }

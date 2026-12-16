@@ -6,6 +6,9 @@ import {
   clearAuthSession,
   getStoredUser,
   getAuthToken,
+  isStoredTokenTimeValid,
+  getLocalCacheStats,
+  clearLocalApiCache,
 } from './httpClient';
 import { SAMPLE_FAKTUR_EXTRACTION, INITIAL_SETTINGS } from './mockData';
 
@@ -127,6 +130,7 @@ export function buatLiveApi({
       });
       const { token, user } = res.data;
       const cleanUser = sanitizeUser(user);
+      await clearLocalApiCache();
       setAuthSession(token, cleanUser);
       return { sukses: true, data: cleanUser };
     },
@@ -139,14 +143,30 @@ export function buatLiveApi({
     async verifySession() {
       if (!getAuthToken()) return null;
       try {
-        const res = await apiRequest('/auth/me');
+        const res = await apiRequest('/auth/me', { cache: false });
         if (res?.data) {
           const cleanUser = sanitizeUser(res.data);
           setAuthSession(getAuthToken(), cleanUser);
           return cleanUser;
         }
         return null;
-      } catch {
+      } catch (err) {
+        // Saat offline / backend tak terjangkau, pertahankan sesi lokal (mode baca-saja)
+        // selama token JWT tersimpan belum kedaluwarsa.
+        if (err?.isNetworkError && isStoredTokenTimeValid()) {
+          const stored = sanitizeUser(getStoredUser());
+          if (stored) {
+            const stats = await getLocalCacheStats().catch(() => null);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(
+                new CustomEvent('simaaf:cache-fallback', {
+                  detail: { path: '/auth/me', lastSyncedAt: stats?.lastSyncedAt || null, offline: true },
+                })
+              );
+            }
+            return stored;
+          }
+        }
         clearAuthSession();
         return null;
       }
@@ -154,6 +174,28 @@ export function buatLiveApi({
 
     logout() {
       clearAuthSession();
+    },
+
+    // ---- Manajemen Cache Penyimpanan Lokal (L1 Memori + L2 IndexedDB) ----
+    async getCacheInfo() {
+      return getLocalCacheStats();
+    },
+
+    async clearLocalCache() {
+      await clearLocalApiCache();
+      return { sukses: true };
+    },
+
+    async forceRefreshAll() {
+      await clearLocalApiCache();
+      await Promise.all([
+        apiRequest('/pengaturan', { forceRefresh: true }),
+        apiRequest('/pengingat', { query: { tampilan: 'per_batch' }, forceRefresh: true }),
+        apiRequest('/batches', { query: { limit: 1000, hanya_aktif: true }, forceRefresh: true }),
+        apiRequest('/distributor', { forceRefresh: true }),
+        apiRequest('/obat', { forceRefresh: true }),
+      ]);
+      return getLocalCacheStats();
     },
 
     // ---- Master data obat & distributor ----
@@ -565,6 +607,22 @@ export function buatLiveApi({
 
     async saveSopSteps(steps) {
       const res = await apiRequest('/pengaturan/sop', { method: 'PUT', body: steps });
+      return { sukses: true, data: res.data };
+    },
+
+    async getRackConfig() {
+      const res = await apiRequest('/pengaturan/rak');
+      return res.data || null;
+    },
+
+    async saveRackConfig({ folders, batch_map }) {
+      const res = await apiRequest('/pengaturan/rak', {
+        method: 'PUT',
+        body: {
+          folders: Array.isArray(folders) ? folders : [],
+          batch_map: batch_map && typeof batch_map === 'object' ? batch_map : {},
+        },
+      });
       return { sukses: true, data: res.data };
     },
 
