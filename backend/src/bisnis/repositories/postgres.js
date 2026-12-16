@@ -73,12 +73,14 @@ const CTE_PENJUALAN_OBAT = `
   WITH rentang_trx AS (
     SELECT GREATEST(COALESCE((MAX(tanggal) - MIN(tanggal)) + 1, 365), 1)::numeric AS jumlah_hari
       FROM transaksi_keluar
+     WHERE jenis IN ('umum', 'resep')
   ),
   penjualan_obat AS (
     SELECT b2.obat_id,
            ROUND(COALESCE(SUM(t.jumlah), 0)::numeric / (SELECT jumlah_hari FROM rentang_trx), 4) AS rata_rata_penjualan_harian
       FROM transaksi_keluar t
       JOIN batch_stok b2 ON b2.batch_id = t.batch_id
+     WHERE t.jenis IN ('umum', 'resep')
      GROUP BY b2.obat_id
   )`;
 
@@ -96,12 +98,13 @@ const SELECT_BATCH_TUNGGAL = `
          COALESCE((
            SELECT ROUND(
              COALESCE(SUM(t.jumlah), 0)::numeric
-             / GREATEST(COALESCE((SELECT (MAX(tanggal) - MIN(tanggal)) + 1 FROM transaksi_keluar), 365), 1)::numeric,
+             / GREATEST(COALESCE((SELECT (MAX(tanggal) - MIN(tanggal)) + 1 FROM transaksi_keluar WHERE jenis IN ('umum', 'resep')), 365), 1)::numeric,
              4
            )
              FROM transaksi_keluar t
              JOIN batch_stok b2 ON b2.batch_id = t.batch_id
             WHERE b2.obat_id = b.obat_id
+              AND t.jenis IN ('umum', 'resep')
          ), 0) AS rata_rata_penjualan_harian
     FROM batch_stok b
     LEFT JOIN obat o ON o.obat_id = b.obat_id
@@ -399,6 +402,9 @@ function buatRepo(exec, pool) {
                 SELECT COALESCE(NULLIF(BTRIM(b.status_risiko), ''), 'belum_tersedia') AS status_risiko,
                        COUNT(*)::integer AS jumlah_batch
                   FROM batch_stok b
+                 WHERE b.status_aktif IS TRUE
+                   AND b.sisa_akhir > 0
+                   AND COALESCE(b.status_retur, '') NOT IN ('sudah_diretur', 'dibuang')
                  GROUP BY COALESCE(NULLIF(BTRIM(b.status_risiko), ''), 'belum_tersedia')
            )
            SELECT status_risiko,

@@ -243,12 +243,16 @@ function buatRepoMemori(awal = {}) {
       const omzetPenjualan = penjualan_per_kategori.some((item) => item.total_penjualan === null)
         ? null
         : penjualan_per_kategori.reduce((total, item) => total + item.total_penjualan, 0);
+      const aktifBerstok = aktif.filter((b) =>
+        Number(b.jumlah_saat_ini) > 0 &&
+        !['sudah_diretur', 'dibuang'].includes(b.status_retur)
+      );
       const hitunganStatusRisiko = new Map();
-      for (const batch of db.batch) {
+      for (const batch of aktifBerstok) {
         const status = String(batch.status_risiko || '').trim() || 'belum_tersedia';
         hitunganStatusRisiko.set(status, (hitunganStatusRisiko.get(status) || 0) + 1);
       }
-      const totalBatch = db.batch.length;
+      const totalBatch = aktifBerstok.length;
       const distribusi_status_risiko = [...hitunganStatusRisiko.entries()]
         .map(([status_risiko, jumlah_batch]) => ({
           status_risiko,

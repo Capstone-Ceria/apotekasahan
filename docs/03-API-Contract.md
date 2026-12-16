@@ -535,7 +535,7 @@ Endpoint ini mendukung fitur inti aplikasi: memonitor obat yang mendekati batas 
 * **Method & URL:** `GET /api/v1/dashboard/analitik?bulan=YYYY-MM`
 * **Akses:** Admin
 * **Deskripsi:** Mengembalikan empat KPI untuk bulan yang dipilih: nilai persediaan aktif, nilai stok batch berisiko, nilai stok kedaluwarsa yang masih tersisa, dan omzet penjualan. Juga menyertakan rincian omzet per kategori, jumlah unit terjual per bulan untuk 12 bulan hingga bulan terpilih, dan persentase batch per status risiko.
-* **Perhitungan:** Nilai persediaan aktif menjumlahkan `batch_stok.sisa_akhir × obat.harga_beli_ref` untuk batch aktif. Batch berisiko berarti berstatus risiko tinggi atau lewat batas retur, masih memiliki stok, dan tanggal ED berada di bulan terpilih; nilai risikonya memakai rumus stok tersisa dikali `obat.harga_beli_ref`. Stok kedaluwarsa hanya menghitung batch aktif yang masih memiliki stok, tanggal ED di bulan terpilih, dan batas retur sebelum tanggal ED. Omzet memakai jumlah transaksi dikali `obat.harga_beli_ref`. `penjualan_per_kategori` mengelompokkan omzet transaksi berdasarkan `obat.kategori`, diurutkan dari total tertinggi ke terendah. `penjualan_12_bulan` menjumlahkan `transaksi_keluar.jumlah` per bulan, termasuk bulan tanpa transaksi yang dikembalikan dengan total `0`; periodenya berurutan dari 11 bulan sebelum bulan terpilih hingga bulan terpilih. `distribusi_status_risiko` mengelompokkan seluruh baris `batch_stok` menurut `status_risiko`; nilai kosong masuk sebagai `belum_tersedia`, dan persentase dihitung dari jumlah seluruh batch. Nilai uang dikembalikan `null` bila ada harga acuan obat yang belum tersedia, bukan dianggap nol.
+* **Perhitungan:** Nilai persediaan aktif menjumlahkan `batch_stok.sisa_akhir × obat.harga_beli_ref` untuk batch aktif. Batch berisiko berarti berstatus risiko tinggi atau lewat batas retur, masih memiliki stok, dan tanggal ED berada di bulan terpilih; nilai risikonya memakai rumus stok tersisa dikali `obat.harga_beli_ref`. Stok kedaluwarsa hanya menghitung batch aktif yang masih memiliki stok, tanggal ED di bulan terpilih, dan batas retur sebelum tanggal ED. Omzet memakai jumlah transaksi dikali `obat.harga_beli_ref`. `penjualan_per_kategori` mengelompokkan omzet transaksi berdasarkan `obat.kategori`, diurutkan dari total tertinggi ke terendah. `penjualan_12_bulan` menjumlahkan `transaksi_keluar.jumlah` per bulan, termasuk bulan tanpa transaksi yang dikembalikan dengan total `0`; periodenya berurutan dari 11 bulan sebelum bulan terpilih hingga bulan terpilih. `distribusi_status_risiko` mengelompokkan seluruh batch aktif (`status_aktif = true`, `sisa_akhir > 0`, bukan `sudah_diretur`/`dibuang`) menurut `status_risiko`; nilai kosong masuk sebagai `belum_tersedia`, dan persentase dihitung dari jumlah batch aktif. Nilai uang dikembalikan `null` bila ada harga acuan obat yang belum tersedia, bukan dianggap nol.
 
 **Response 200 OK:**
 ```json
@@ -717,9 +717,10 @@ Pengelolaan inti diatur oleh Pemilik (`admin`), sedangkan `karyawan` dapat menga
 
 Bagian ini adalah acuan komunikasi internal antara **Backend Express.js** dan **FastAPI Service (Fachri)**.
 
-### 9.1 Endpoint Prediksi Risiko Batch
-* **Method & URL:** `POST http://fastapi-ai-service/predict-risk`
-* **Headers:** `X-Internal-Secret: <shared_token>`
+### 9.1 Endpoint Prediksi Risiko Batch (Satuan & Massal)
+* **Method & URL (Satuan):** `POST http://fastapi-ai-service/predict-risk`
+* **Method & URL (Massal — dipakai job malam 02:00 WIB):** `POST http://fastapi-ai-service/predict-risk/batch` (menerima `{ "items": [ { "batch_id"?, ...fitur } ] }`, membalas `{ "model_used", "total", "results": [...] }`; backend otomatis jatuh kembali ke `/predict-risk` satuan bila endpoint `/batch` belum tersedia)
+* **Headers:** `X-Internal-Secret: <shared_token>` (diverifikasi bila `INTERNAL_SECRET` diset pada AI service)
 
 **Request Body (Batch Features):**
 ```json

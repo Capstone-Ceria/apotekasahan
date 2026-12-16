@@ -73,8 +73,7 @@ test('analitik stok dan tren penjualan memakai harga obat dan periode yang dipil
       { bulan: '2026-11', total_penjualan: 8 },
     ],
     distribusi_status_risiko: [
-      { status_risiko: 'tinggi', jumlah_batch: 2, persentase: 66.67 },
-      { status_risiko: 'belum_tersedia', jumlah_batch: 1, persentase: 33.33 },
+      { status_risiko: 'tinggi', jumlah_batch: 2, persentase: 100 },
     ],
   });
 });

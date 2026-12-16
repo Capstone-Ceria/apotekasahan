@@ -837,11 +837,11 @@ const mockApi = {
       total_penjualan,
     }));
     const hitunganStatusRisiko = new Map();
-    for (const batch of batches) {
+    for (const batch of activeBatches) {
       const status = String(batch.status_risiko || '').trim() || 'belum_tersedia';
       hitunganStatusRisiko.set(status, (hitunganStatusRisiko.get(status) || 0) + 1);
     }
-    const totalBatch = batches.length;
+    const totalBatch = activeBatches.length;
     const distribusi_status_risiko = [...hitunganStatusRisiko.entries()]
       .map(([status_risiko, jumlah_batch]) => ({
         status_risiko,
