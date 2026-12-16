@@ -250,7 +250,7 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
           <div>
             <h2 className="text-sm font-extrabold text-slate-900">Persentase Status Risiko Batch</h2>
             <p className="mt-0.5 text-[11px] font-medium text-slate-500">
-              Distribusi status risiko seluruh batch pada data saat ini.
+              Distribusi status risiko seluruh batch aktif pada data saat ini.
             </p>
           </div>
         </div>

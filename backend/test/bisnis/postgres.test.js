@@ -24,6 +24,7 @@ test('daftarBatch menyusun WHERE + parameter berurutan pada skema Supabase batch
   const { t, p } = pool.log[0];
   assert.match(t, /FROM batch_stok b/);
   assert.match(t, /transaksi_keluar/);
+  assert.match(t, /jenis IN \('umum', 'resep'\)/);
   assert.match(t, /WHERE COALESCE\(b\.dist_id, o\.dist_id\) = \$1 AND b\.batch_id = ANY\(\$2::varchar\[\]\) AND b\.sisa_akhir > 0/);
   assert.deepEqual(p, ['D03', ['B00001', 'B00002']]);
 });
@@ -70,6 +71,7 @@ test('analitik bulanan memakai harga acuan obat untuk nilai stok dan omzet serta
 
   const statusQuery = pool.log[3];
   assert.match(statusQuery.t, /COALESCE\(NULLIF\(BTRIM\(b\.status_risiko\), ''\), 'belum_tersedia'\)/);
+  assert.match(statusQuery.t, /WHERE b\.status_aktif IS TRUE[\s\S]*b\.sisa_akhir > 0/);
   assert.match(statusQuery.t, /COUNT\(\*\)[\s\S]*SUM\(jumlah_batch\) OVER \(\)/);
   assert.match(statusQuery.t, /ORDER BY jumlah_batch DESC, status_risiko ASC/);
 });

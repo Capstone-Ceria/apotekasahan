@@ -78,40 +78,157 @@ function dariResponsFastApi(body) {
 }
 
 /** Klien HTTP ke FastAPI (docs/03 §9.1). Memakai fetch bawaan Node 18+. */
-function buatKlienHttp({ baseUrl, rahasia, timeoutMs = 5000, path = '/predict-risk', format = 'fastapi', bawaan = {}, fetchFn = globalThis.fetch }) {
+function buatKlienHttp({
+  baseUrl,
+  rahasia,
+  timeoutMs = 15000,
+  timeoutBatchMs = 30000,
+  hangatkanTimeoutMs = 45000,
+  ukuranChunkBatch = 100,
+  path = '/predict-risk',
+  batchPath = '/predict-risk/batch',
+  format = 'fastapi',
+  bawaan = {},
+  fetchFn = globalThis.fetch,
+}) {
   if (!baseUrl) throw new Error('PREDIKSI_URL belum diisi');
-  const url = baseUrl.replace(/\/$/, '') + path;
-  return {
-    nama: 'http',
-    async prediksi(fitur, batch) {
-      const payload = format === 'fastapi' ? keRequestFastApi(fitur, batch, bawaan) : fitur;
+  const rootUrl = baseUrl.replace(/\/$/, '');
+  const url = rootUrl + path;
+  const urlBatch = rootUrl + batchPath;
+  const headersDasar = { 'Content-Type': 'application/json', ...(rahasia ? { 'X-Internal-Secret': rahasia } : {}) };
+  let batchDidukung = format === 'fastapi' && Boolean(batchPath);
+
+  async function kirimJson(targetUrl, payload, batasMs) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), batasMs);
+    let res;
+    try {
+      res = await fetchFn(targetUrl, {
+        method: 'POST',
+        headers: headersDasar,
+        body: JSON.stringify(payload),
+        signal: ctrl.signal,
+      });
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw new GalatPrediksi('timeout', `Layanan prediksi tidak merespons dalam ${batasMs} ms`);
+      throw new GalatPrediksi('gagal', `Layanan prediksi tidak bisa dihubungi: ${e.message}`);
+    } finally {
+      clearTimeout(timer);
+    }
+    let body = null;
+    try {
+      body = await res.json();
+    } catch {
+      body = null;
+    }
+    return { res, body };
+  }
+
+  async function prediksiTunggal(fitur, batch) {
+    const payload = format === 'fastapi' ? keRequestFastApi(fitur, batch, bawaan) : fitur;
+    const { res, body } = await kirimJson(url, payload, timeoutMs);
+    if (!res.ok || (body && body.sukses === false)) {
+      throw new GalatPrediksi('gagal', `Layanan prediksi membalas HTTP ${res.status}`, body);
+    }
+    return format === 'fastapi' ? dariResponsFastApi(body) : body;
+  }
+
+  async function hangatkan({ percobaan = 3, jedaMs = 3000, timeoutMs: batasWarmup = hangatkanTimeoutMs } = {}) {
+    for (let i = 0; i < percobaan; i += 1) {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-      let res;
+      const timer = setTimeout(() => ctrl.abort(), batasWarmup);
       try {
-        res = await fetchFn(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(rahasia ? { 'X-Internal-Secret': rahasia } : {}) },
-          body: JSON.stringify(payload),
-          signal: ctrl.signal,
-        });
-      } catch (e) {
-        if (e && e.name === 'AbortError') throw new GalatPrediksi('timeout', `Layanan prediksi tidak merespons dalam ${timeoutMs} ms`);
-        throw new GalatPrediksi('gagal', `Layanan prediksi tidak bisa dihubungi: ${e.message}`);
+        const res = await fetchFn(`${rootUrl}/`, { method: 'GET', signal: ctrl.signal });
+        if (res && res.ok) return true;
+      } catch {
+        // lanjutkan percobaan ulang saat Render free tier sedang cold start
       } finally {
         clearTimeout(timer);
       }
-      let body = null;
+      if (i + 1 < percobaan && jedaMs > 0) {
+        await new Promise((r) => setTimeout(r, jedaMs));
+      }
+    }
+    return false;
+  }
+
+  async function prediksiMassal(daftar) {
+    if (!Array.isArray(daftar) || daftar.length === 0) return [];
+    const hasil = new Array(daftar.length);
+    const valid = [];
+
+    for (let i = 0; i < daftar.length; i += 1) {
+      const { fitur, batch } = daftar[i];
       try {
-        body = await res.json();
-      } catch {
-        body = null;
+        const item = format === 'fastapi'
+          ? { ...(batch && batch.id !== undefined ? { batch_id: String(batch.id) } : {}), ...keRequestFastApi(fitur, batch, bawaan) }
+          : fitur;
+        valid.push({ indeks: i, fitur, batch, item });
+      } catch (e) {
+        hasil[i] = { ok: false, error: e };
       }
-      if (!res.ok || (body && body.sukses === false)) {
-        throw new GalatPrediksi('gagal', `Layanan prediksi membalas HTTP ${res.status}`, body);
+    }
+
+    if (!valid.length) return hasil;
+
+    const fallbackTunggal = async (slice) => {
+      for (const entri of slice) {
+        try {
+          hasil[entri.indeks] = { ok: true, respons: await prediksiTunggal(entri.fitur, entri.batch) };
+        } catch (e) {
+          hasil[entri.indeks] = { ok: false, error: e };
+        }
       }
-      return format === 'fastapi' ? dariResponsFastApi(body) : body;
-    },
+    };
+
+    if (!batchDidukung) {
+      await fallbackTunggal(valid);
+      return hasil;
+    }
+
+    const ukuran = Math.max(1, Number(ukuranChunkBatch) || 100);
+    for (let awal = 0; awal < valid.length; awal += ukuran) {
+      const chunk = valid.slice(awal, awal + ukuran);
+      if (!batchDidukung) {
+        await fallbackTunggal(chunk);
+        continue;
+      }
+      try {
+        const { res, body } = await kirimJson(
+          urlBatch,
+          { items: chunk.map((c) => c.item) },
+          Math.max(timeoutMs, timeoutBatchMs)
+        );
+        if (res.status === 404 || res.status === 405) {
+          batchDidukung = false;
+          await fallbackTunggal(chunk);
+          continue;
+        }
+        if (!res.ok || !body || !Array.isArray(body.results) || body.results.length !== chunk.length) {
+          const err = new GalatPrediksi('gagal', `Layanan prediksi massal membalas HTTP ${res.status}`, body);
+          for (const entri of chunk) hasil[entri.indeks] = { ok: false, error: err };
+          continue;
+        }
+        for (let j = 0; j < chunk.length; j += 1) {
+          const itemRespons = body.results[j];
+          hasil[chunk[j].indeks] = {
+            ok: true,
+            respons: format === 'fastapi' ? dariResponsFastApi(itemRespons) : itemRespons,
+          };
+        }
+      } catch (e) {
+        for (const entri of chunk) hasil[entri.indeks] = { ok: false, error: e };
+      }
+    }
+
+    return hasil;
+  }
+
+  return {
+    nama: 'http',
+    prediksi: prediksiTunggal,
+    prediksiMassal,
+    hangatkan,
   };
 }
 
@@ -164,8 +281,12 @@ function buatKlienDariEnv(env = process.env, konfigurasi, { fetchFn } = {}) {
     return buatKlienHttp({
       baseUrl: env.PREDIKSI_URL,
       rahasia: env.PREDIKSI_SECRET,
-      timeoutMs: Number(env.PREDIKSI_TIMEOUT_MS) || (konfigurasi && konfigurasi.prediksi.timeoutMs) || 5000,
+      timeoutMs: Number(env.PREDIKSI_TIMEOUT_MS) || (konfigurasi && konfigurasi.prediksi.timeoutMs) || 15000,
+      timeoutBatchMs: Number(env.PREDIKSI_TIMEOUT_BATCH_MS) || (konfigurasi && konfigurasi.prediksi.timeoutBatchMs) || 30000,
+      hangatkanTimeoutMs: Number(env.PREDIKSI_WARMUP_TIMEOUT_MS) || (konfigurasi && konfigurasi.prediksi.hangatkanTimeoutMs) || 45000,
+      ukuranChunkBatch: Number(env.PREDIKSI_CHUNK_BATCH) || (konfigurasi && konfigurasi.prediksi.ukuranChunkBatch) || 100,
       path: (konfigurasi && konfigurasi.prediksi.path) || '/predict-risk',
+      batchPath: (konfigurasi && konfigurasi.prediksi.batchPath) || '/predict-risk/batch',
       format: env.PREDIKSI_FORMAT || (konfigurasi && konfigurasi.prediksi.format) || 'fastapi',
       bawaan,
       ...(fetchFn ? { fetchFn } : {}),

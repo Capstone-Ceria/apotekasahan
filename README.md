@@ -118,7 +118,9 @@ Nilai rahasia **hanya** diisi di `.env` lokal, dashboard Render/Vercel, atau Git
 | `SEED_ADMIN_PASSWORD` / `SEED_KARYAWAN_PASSWORD` | backend | Password akun awal saat migrasi (wajib diisi untuk deploy) |
 | `VITE_API_BASE_URL` | frontend | URL backend + `/api/v1` |
 | `VITE_USE_MOCK` | frontend | `false` untuk produksi |
-| `BACKEND_API_URL` | GitHub Secrets | Dipakai workflow `risiko-malam.yml` |
+| `BACKEND_API_URL` | GitHub Secrets | Dipakai workflow `risiko-malam.yml` (pukul 02:00 WIB) |
+| `AI_SERVICE_URL` | GitHub Secrets (opsional) | Dipakai workflow `risiko-malam.yml` untuk warm-up FastAPI Render sebelum inferensi massal |
+| `INTERNAL_SECRET` | ai-service (opsional) | Jika diisi, harus sama dengan `PREDIKSI_SECRET` backend pada header `X-Internal-Secret` |
 
 ## Deploy
 

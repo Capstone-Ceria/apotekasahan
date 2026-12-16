@@ -25,6 +25,19 @@ jobs:
             exit 1
           fi
 
+      - name: Warm-up AI service FastAPI (opsional jika AI_SERVICE_URL diatur)
+        env:
+          AI_SERVICE_URL: ${{ secrets.AI_SERVICE_URL }}
+        run: |
+          if [ -n "$AI_SERVICE_URL" ]; then
+            AI_BASE="${AI_SERVICE_URL%/}"
+            curl --silent --show-error --fail --retry 6 --retry-delay 10 --retry-all-errors --max-time 60 \
+              "$AI_BASE/"
+            echo ""
+          else
+            echo "AI_SERVICE_URL belum diatur di GitHub Secrets; warm-up FastAPI ditangani oleh backend."
+          fi
+
       - name: Warm-up backend (membangunkan Render free tier)
         env:
           BACKEND_API_URL: ${{ secrets.BACKEND_API_URL }}
