@@ -15,4 +15,4 @@ COPY . .
 EXPOSE 8002
 
 # Jalankan FastAPI (mendukung variabel $PORT otomatis saat deploy ke Render/Railway)
-CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8002}"]
+CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-7860}"]
