@@ -40,6 +40,7 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
   const [refreshing, setRefreshing] = useState(false);
   const [statusRisikoHover, setStatusRisikoHover] = useState(null);
   const [posisiTooltip, setPosisiTooltip] = useState(null);
+  const [titikPenjualanHover, setTitikPenjualanHover] = useState(null);
 
   useEffect(() => {
     if (bulanDiubahManual.current) return;
@@ -426,12 +427,12 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
             Belum ada histori penjualan.
           </p>
         ) : (
-          <div className="mt-3 w-full">
+          <div className="relative mt-3 w-full">
             <svg
               viewBox="0 0 520 210"
               role="img"
               aria-label={`Diagram garis jumlah unit terjual selama 12 bulan hingga ${periode}`}
-              className="h-auto w-full overflow-visible"
+              className="block h-auto w-full overflow-visible"
             >
               {[0, 1, 2, 3, 4].map((tick) => {
                 const y = 26 + (tick * 34);
@@ -447,17 +448,52 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
               })}
               <path d={areaPenjualan} fill="#10b981" fillOpacity="0.1" />
               <path d={jalurPenjualan} fill="none" stroke="#059669" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" />
-              {titikPenjualan.map((titik) => (
-                <g key={titik.label}>
-                  <circle cx={titik.x} cy={titik.y} r="4" fill="#fff" stroke="#059669" strokeWidth="2.5">
-                    <title>{`${titik.label}: ${new Intl.NumberFormat('id-ID').format(titik.nilai)} unit`}</title>
-                  </circle>
-                  <text x={titik.x} y="190" textAnchor="middle" fill="#64748b" fontSize="9">
-                    {titik.bulan}
-                  </text>
-                </g>
-              ))}
+              {titikPenjualan.map((titik) => {
+                const perbaruiHoverTitik = (event) => {
+                  const batas = event.currentTarget.ownerSVGElement.getBoundingClientRect();
+                  setTitikPenjualanHover({
+                    ...titik,
+                    x: event.clientX - batas.left,
+                    y: event.clientY - batas.top,
+                  });
+                };
+                return (
+                  <g key={titik.label}>
+                    <circle
+                      cx={titik.x}
+                      cy={titik.y}
+                      r="32"
+                      fill="transparent"
+                      className="cursor-pointer"
+                      onPointerEnter={perbaruiHoverTitik}
+                      onPointerMove={perbaruiHoverTitik}
+                      onPointerLeave={() => setTitikPenjualanHover(null)}
+                    />
+                    {titikPenjualanHover?.label === titik.label && (
+                      <circle cx={titik.x} cy={titik.y} r="7" fill="#fff" stroke="#047857" strokeWidth="2.5" />
+                    )}
+                    <circle cx={titik.x} cy={titik.y} r="4" fill="#fff" stroke="#059669" strokeWidth="2.5">
+                      <title>{`${titik.label}: ${new Intl.NumberFormat('id-ID').format(titik.nilai)} unit`}</title>
+                    </circle>
+                    <text x={titik.x} y="190" textAnchor="middle" fill="#64748b" fontSize="9">
+                      {titik.bulan}
+                    </text>
+                  </g>
+                );
+              })}
             </svg>
+            {titikPenjualanHover && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute whitespace-nowrap rounded-lg bg-slate-900/90 px-2 py-1 text-[10px] font-bold text-white shadow"
+                style={{
+                  left: `${titikPenjualanHover.x + 10}px`,
+                  top: `${titikPenjualanHover.y + 10}px`,
+                }}
+              >
+                {titikPenjualanHover.label}: {new Intl.NumberFormat('id-ID').format(titikPenjualanHover.nilai)} unit
+              </span>
+            )}
           </div>
         )}
       </section>
