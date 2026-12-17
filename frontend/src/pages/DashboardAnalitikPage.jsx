@@ -31,7 +31,7 @@ function jalurIrisanPie(item) {
   return `M 50 50 L ${titikMulai.x} ${titikMulai.y} A 50 50 0 ${rentang > 50 ? 1 : 0} 1 ${titikAkhir.x} ${titikAkhir.y} Z`;
 }
 
-export function DashboardAnalitikPage({ tanggalAcuan }) {
+export function DashboardAnalitikPage({ tanggalAcuan, onNavigateToPengingat }) {
   const bulanDiubahManual = useRef(false);
   const [bulan, setBulan] = useState(() => bulanDariTanggalAcuan(tanggalAcuan));
   const [data, setData] = useState(null);
@@ -186,6 +186,14 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
   const irisanRisikoAktif = irisanStatusRisiko.find(
     (item) => item.status_risiko === statusRisikoHover,
   );
+  const bukaPengingatUntukRisiko = (status) => {
+    const tab = status === 'tinggi'
+      ? 'lewat_batas'
+      : status === 'sedang'
+        ? 'kedaluwarsa'
+        : 'retur';
+    onNavigateToPengingat?.(tab);
+  };
 
   return (
     <div className="space-y-3">
@@ -304,7 +312,7 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
               </p>
             ) : (
               <div
-                role="img"
+                role="group"
                 aria-label={`Diagram pie status risiko dari ${new Intl.NumberFormat('id-ID').format(totalBatchStatusRisiko)} batch. Arahkan kursor ke irisan untuk melihat persentase.`}
                 className="relative h-40 w-40 shrink-0 rounded-full"
                 style={{
@@ -332,21 +340,42 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
                 }}
               >
                 <svg
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 h-full w-full"
+                  className="absolute inset-0 h-full w-full"
                   viewBox="0 0 100 100"
                 >
                   {irisanStatusRisiko.map((item) => (
                     <path
                       key={item.status_risiko}
                       d={jalurIrisanPie(item)}
-                      fill="none"
+                      fill="transparent"
                       stroke="#fff"
                       strokeLinejoin="round"
                       strokeWidth={statusRisikoHover === item.status_risiko ? '2.5' : '1.25'}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${labelStatusRisiko(item.status_risiko)}, ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(item.persentase)} persen. Buka Retur & Kedaluwarsa.`}
+                      className="cursor-pointer focus-visible:stroke-slate-900"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        bukaPengingatUntukRisiko(item.status_risiko);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          bukaPengingatUntukRisiko(item.status_risiko);
+                        }
+                      }}
                     />
                   ))}
-                  <circle cx="50" cy="50" r="49.25" fill="none" stroke="#64748b" strokeWidth="1.5" />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="49.25"
+                    fill="none"
+                    stroke="#64748b"
+                    strokeWidth="1.5"
+                    pointerEvents="none"
+                  />
                 </svg>
                 {statusRisikoHover && posisiTooltip && (
                   <span
@@ -378,7 +407,9 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: warnaStatusRisiko[item.status_risiko] || '#64748b' }}
                     />
-                    <span
+                    <button
+                      type="button"
+                      onClick={() => bukaPengingatUntukRisiko(item.status_risiko)}
                       className={`rounded border px-1.5 py-0.5 transition-colors ${
                         statusRisikoHover === item.status_risiko
                           ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
@@ -391,7 +422,7 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
                           {new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(item.persentase)}%
                         </span>
                       )}
-                    </span>
+                    </button>
                   </span>
                   <span className="shrink-0 text-right font-bold tabular-nums text-slate-900">
                     {new Intl.NumberFormat('id-ID').format(item.jumlah)} batch

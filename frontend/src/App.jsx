@@ -29,6 +29,7 @@ function MainApp() {
   const [dataVersion, setDataVersion] = useState(0);
   const [preselectedBatch, setPreselectedBatch] = useState(null);
   const [focusedQuery, setFocusedQuery] = useState('');
+  const [pengingatInitialTab, setPengingatInitialTab] = useState('retur');
   const [logoUrl, setLogoUrl] = useState(() => {
     const saved = localStorage.getItem('simaaf_logo_url') || '';
     return saved.startsWith('/logo-') ? '' : saved;
@@ -111,11 +112,12 @@ function MainApp() {
     setActivePage('penyesuaian');
   };
 
-  const handleNavigateMenu = (pageId, query = '') => {
+  const handleNavigateMenu = (pageId, query = '', pengingatTab = 'retur') => {
     if (!isAdmin && pageId === 'dashboard') {
       pageId = 'inventori';
     }
     setFocusedQuery(typeof query === 'string' ? query : '');
+    if (pageId === 'pengingat') setPengingatInitialTab(pengingatTab);
     if (pageId === homePage) {
       setPageHistory([]);
     } else if (pageId !== currentPage) {
@@ -164,7 +166,10 @@ function MainApp() {
       logoUrl={logoUrl}
     >
       {currentPage === 'dashboard' && isAdmin && (
-        <DashboardAnalitikPage tanggalAcuan={tanggalAcuan} />
+        <DashboardAnalitikPage
+          tanggalAcuan={tanggalAcuan}
+          onNavigateToPengingat={(tab) => handleNavigateMenu('pengingat', '', tab)}
+        />
       )}
 
       {currentPage === 'faktur' && (
@@ -190,6 +195,7 @@ function MainApp() {
       {currentPage === 'pengingat' && (
         <PengingatReturPage
           initialSearch={focusedQuery}
+          initialTab={pengingatInitialTab}
           onClearInitialSearch={() => setFocusedQuery('')}
           onNavigateToPenyesuaian={handleSelectBatchForAdjustment}
           onDataChanged={refreshBadgeAndSettings}
