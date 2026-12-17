@@ -13,6 +13,24 @@ function bulanDariTanggalAcuan(tanggalAcuan) {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(kandidat) ? kandidat : bulanLokalSekarang();
 }
 
+function jalurIrisanPie(item) {
+  const sudutMulai = (item.mulai / 100) * Math.PI * 2 - Math.PI / 2;
+  const sudutAkhir = (item.akhir / 100) * Math.PI * 2 - Math.PI / 2;
+  const titikMulai = {
+    x: 50 + 50 * Math.cos(sudutMulai),
+    y: 50 + 50 * Math.sin(sudutMulai),
+  };
+  const titikAkhir = {
+    x: 50 + 50 * Math.cos(sudutAkhir),
+    y: 50 + 50 * Math.sin(sudutAkhir),
+  };
+  const rentang = item.akhir - item.mulai;
+  if (rentang >= 100) {
+    return 'M 50 0 A 50 50 0 1 1 50 100 A 50 50 0 1 1 50 0 Z';
+  }
+  return `M 50 50 L ${titikMulai.x} ${titikMulai.y} A 50 50 0 ${rentang > 50 ? 1 : 0} 1 ${titikAkhir.x} ${titikAkhir.y} Z`;
+}
+
 export function DashboardAnalitikPage({ tanggalAcuan }) {
   const bulanDiubahManual = useRef(false);
   const [bulan, setBulan] = useState(() => bulanDariTanggalAcuan(tanggalAcuan));
@@ -20,6 +38,8 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [statusRisikoHover, setStatusRisikoHover] = useState(null);
+  const [posisiTooltip, setPosisiTooltip] = useState(null);
 
   useEffect(() => {
     if (bulanDiubahManual.current) return;
@@ -162,6 +182,9 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
       return irisan;
     })
     .filter((item) => item.jumlah > 0);
+  const irisanRisikoAktif = irisanStatusRisiko.find(
+    (item) => item.status_risiko === statusRisikoHover,
+  );
 
   return (
     <div className="space-y-3">
@@ -281,41 +304,93 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
             ) : (
               <div
                 role="img"
-                aria-label={`Diagram pie status risiko dari ${new Intl.NumberFormat('id-ID').format(totalBatchStatusRisiko)} batch`}
+                aria-label={`Diagram pie status risiko dari ${new Intl.NumberFormat('id-ID').format(totalBatchStatusRisiko)} batch. Arahkan kursor ke irisan untuk melihat persentase.`}
                 className="relative h-40 w-40 shrink-0 rounded-full"
                 style={{
                   background: `conic-gradient(${irisanStatusRisiko.map((item) => (
                     `${warnaStatusRisiko[item.status_risiko] || '#64748b'} ${item.mulai}% ${item.akhir}%`
                   )).join(', ')})`,
                 }}
-              >
-                {irisanStatusRisiko.map((item) => {
-                  const sudutTengah = ((item.mulai + item.akhir) / 2) * 3.6 - 90;
-                  const posisiLabel = (50 + 31 * Math.cos((sudutTengah * Math.PI) / 180));
-                  const posisiAtas = (50 + 31 * Math.sin((sudutTengah * Math.PI) / 180));
-                  return (
-                    <span
-                      key={item.status_risiko}
-                      aria-hidden="true"
-                      className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap text-[9px] font-black tabular-nums text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
-                      style={{ left: `${posisiLabel}%`, top: `${posisiAtas}%` }}
-                    >
-                      {new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(item.persentase)}%
-                    </span>
+                onPointerMove={(event) => {
+                  const batas = event.currentTarget.getBoundingClientRect();
+                  const x = event.clientX - batas.left;
+                  const y = event.clientY - batas.top;
+                  const xTengah = x - batas.width / 2;
+                  const yTengah = y - batas.height / 2;
+                  const sudut = (Math.atan2(yTengah, xTengah) * 180 / Math.PI + 450) % 360;
+                  const posisi = sudut / 3.6;
+                  const irisan = irisanStatusRisiko.find(
+                    (item) => posisi >= item.mulai && posisi < item.akhir,
                   );
-                })}
+                  setStatusRisikoHover(irisan?.status_risiko || null);
+                  setPosisiTooltip({ x, y });
+                }}
+                onPointerLeave={() => {
+                  setStatusRisikoHover(null);
+                  setPosisiTooltip(null);
+                }}
+              >
+                <svg
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                  viewBox="0 0 100 100"
+                >
+                  {irisanStatusRisiko.map((item) => (
+                    <path
+                      key={item.status_risiko}
+                      d={jalurIrisanPie(item)}
+                      fill="none"
+                      stroke="#fff"
+                      strokeLinejoin="round"
+                      strokeWidth={statusRisikoHover === item.status_risiko ? '2.5' : '1.25'}
+                    />
+                  ))}
+                  <circle cx="50" cy="50" r="49.25" fill="none" stroke="#64748b" strokeWidth="1.5" />
+                </svg>
+                {statusRisikoHover && posisiTooltip && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute whitespace-nowrap rounded-lg bg-slate-900/90 px-2 py-1 text-[10px] font-bold tabular-nums text-white shadow"
+                    style={{ left: `${posisiTooltip.x + 10}px`, top: `${posisiTooltip.y + 10}px` }}
+                  >
+                    {new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(
+                      irisanRisikoAktif?.persentase || 0,
+                    )}%
+                  </span>
+                )}
               </div>
             )}
             <ul className="w-full max-w-sm space-y-3">
               {irisanStatusRisiko.map((item) => (
-                <li key={item.status_risiko} className="flex items-center justify-between gap-3 text-xs">
+                <li
+                  key={item.status_risiko}
+                  className="flex items-center justify-between gap-3 text-xs"
+                  onPointerEnter={() => {
+                    setStatusRisikoHover(item.status_risiko);
+                    setPosisiTooltip(null);
+                  }}
+                  onPointerLeave={() => setStatusRisikoHover(null)}
+                >
                   <span className="flex min-w-0 items-center gap-2 font-semibold text-slate-700">
                     <span
                       aria-hidden="true"
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: warnaStatusRisiko[item.status_risiko] || '#64748b' }}
                     />
-                    <span>{labelStatusRisiko(item.status_risiko)}</span>
+                    <span
+                      className={`rounded border px-1.5 py-0.5 transition-colors ${
+                        statusRisikoHover === item.status_risiko
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                          : 'border-transparent'
+                      }`}
+                    >
+                      {labelStatusRisiko(item.status_risiko)}
+                      {statusRisikoHover === item.status_risiko && (
+                        <span className="ml-1 tabular-nums">
+                          {new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(item.persentase)}%
+                        </span>
+                      )}
+                    </span>
                   </span>
                   <span className="shrink-0 text-right font-bold tabular-nums text-slate-900">
                     {new Intl.NumberFormat('id-ID').format(item.jumlah)} batch
