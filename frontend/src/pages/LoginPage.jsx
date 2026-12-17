@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { usePwa } from '../context/PwaContext';
 import { BrandLogo } from '../components/common/BrandLogo';
+import { USE_MOCK } from '../services/api';
 import { PharmacySceneArtwork } from '../components/login/PharmacySceneArtwork';
 import { formatRupiah } from '../utils/formatters';
 import {
@@ -26,7 +27,8 @@ export function LoginPage({ onSuccess, logoUrl }) {
   const { isInstalled, canNativeInstall, platform, triggerInstall } = usePwa();
   const [selectedRole, setSelectedRole] = useState('admin');
   const [email, setEmail] = useState('admin@apotek.local');
-  const [password, setPassword] = useState('admin123');
+  // Kata sandi demo hanya diisi otomatis di mode simulasi; mode live wajib diketik.
+  const [password, setPassword] = useState(USE_MOCK ? 'admin123' : '');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -56,10 +58,10 @@ export function LoginPage({ onSuccess, logoUrl }) {
     setSelectedRole(role);
     if (role === 'admin') {
       setEmail('admin@apotek.local');
-      setPassword('admin123');
+      setPassword(USE_MOCK ? 'admin123' : '');
     } else {
       setEmail('karyawan@apotek.local');
-      setPassword('karyawan123');
+      setPassword(USE_MOCK ? 'karyawan123' : '');
     }
     setError('');
   };

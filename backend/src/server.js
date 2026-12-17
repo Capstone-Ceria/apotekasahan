@@ -3,6 +3,7 @@
 const { buatApp } = require('./app');
 const { buatBisnis, buatRepoMemori, buatRepoPostgres, buatKlienDariEnv, buatPenjadwalRisiko } = require('./bisnis');
 const { buatPool } = require('./db');
+const { bacaJwtSecret, bacaAsalCors, bacaIzinHeaderPeran } = require('./konfigurasiServer');
 
 const env = process.env;
 
@@ -13,6 +14,7 @@ function buatRepo() {
   }
   if (env.NODE_ENV === 'production') throw new Error('DATABASE_URL wajib diisi di production');
   const { dataAwal } = require('../test-support/fixture');
+  console.warn('[simaaf] DATABASE_URL kosong: memakai data MEMORI (hilang saat restart). Jangan dipakai untuk deploy.');
   return { repo: buatRepoMemori(dataAwal()), pool: null, sumber: 'memori (DATABASE_URL kosong)' };
 }
 
@@ -22,15 +24,6 @@ function bacaOpsiJadwal(sumberEnv) {
   const offsetMentah = sumberEnv.JADWAL_RISIKO_ZONA_OFFSET_MENIT;
   const zonaOffsetMenit = offsetMentah !== undefined && String(offsetMentah).trim() !== '' ? Number(offsetMentah) : undefined;
   return { aktif, ...(jam ? { jam } : {}), ...(Number.isFinite(zonaOffsetMenit) ? { zonaOffsetMenit } : {}) };
-}
-
-function bacaJwtSecret(sumberEnv) {
-  const secret = String(sumberEnv.JWT_SECRET || '').trim();
-  if (secret) return secret;
-  if (sumberEnv.NODE_ENV === 'production') {
-    throw new Error('JWT_SECRET wajib diisi di production');
-  }
-  return 'simaaf-dev-fallback-secret-jangan-dipakai-di-production';
 }
 
 const { repo, pool, sumber } = buatRepo();
@@ -50,8 +43,8 @@ const app = buatApp({
   jwtSecret: bacaJwtSecret(env),
   jwtExpiresIn: env.JWT_EXPIRES_IN || '12h',
   cronSecret: env.CRON_SECRET,
-  asalCors: (env.CORS_ORIGIN || '').split(',').map((s) => s.trim()).filter(Boolean),
-  izinkanHeaderPeran: env.IZINKAN_HEADER_PERAN === 'true',
+  asalCors: bacaAsalCors(env.CORS_ORIGIN),
+  izinkanHeaderPeran: bacaIzinHeaderPeran(env),
   cacheOpsi: { aktif: cacheAktif, ...(cacheTtlMs ? { ttlMs: cacheTtlMs } : {}) },
 });
 

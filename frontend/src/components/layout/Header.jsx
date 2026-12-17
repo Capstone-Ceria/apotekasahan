@@ -62,6 +62,12 @@ export function Header({
 
   const handleQuickSwitchRole = async () => {
     if (switchingRole) return;
+    // Mode live: jangan pernah login otomatis dengan kredensial tertanam di bundle.
+    // Ganti peran = keluar lalu login ulang dengan akun peran lain.
+    if (!USE_MOCK) {
+      logout();
+      return;
+    }
     setSwitchingRole(true);
     try {
       if (isAdmin) {
@@ -291,7 +297,7 @@ export function Header({
           type="button"
           onClick={handleQuickSwitchRole}
           className="flex items-center gap-1.5 text-[11px] sm:text-xs pl-1 pr-2.5 sm:pl-1.5 sm:pr-3 h-11 sm:h-9 min-h-[44px] sm:min-h-0 rounded-full border border-slate-200/85 bg-white hover:bg-slate-50 text-slate-800 font-bold transition shadow-2xs active:scale-95 cursor-pointer"
-          title="Beralih antara Pemilik dan Karyawan"
+          title={USE_MOCK ? 'Beralih antara Pemilik dan Karyawan' : 'Keluar lalu masuk dengan akun peran lain'}
         >
           <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-[10px] font-black flex items-center justify-center shrink-0">
             {isAdmin ? 'PM' : 'KR'}
