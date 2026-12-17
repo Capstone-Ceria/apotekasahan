@@ -12,9 +12,18 @@ const STATUS_RISIKO = Object.freeze({
 const LABEL_VALID = new Set([STATUS_RISIKO.RENDAH, STATUS_RISIKO.SEDANG, STATUS_RISIKO.TINGGI]);
 const KETERANGAN_BELUM = 'Skor belum tersedia';
 
-function labelDariSkor(skor, konfigurasi) {
-  if (skor === null || skor === undefined || Number.isNaN(Number(skor))) return STATUS_RISIKO.BELUM;
+/** Skor 0..1 yang sah, atau null. String kosong/spasi TIDAK dianggap 0. */
+function bacaSkor(skor) {
+  if (skor === null || skor === undefined) return null;
+  if (typeof skor === 'string' && skor.trim() === '') return null;
+  if (typeof skor !== 'number' && typeof skor !== 'string') return null;
   const s = Number(skor);
+  return Number.isFinite(s) ? s : null;
+}
+
+function labelDariSkor(skor, konfigurasi) {
+  const s = bacaSkor(skor);
+  if (s === null) return STATUS_RISIKO.BELUM;
   if (s >= konfigurasi.risiko.ambangTinggi) return STATUS_RISIKO.TINGGI;
   if (s >= konfigurasi.risiko.ambangSedang) return STATUS_RISIKO.SEDANG;
   return STATUS_RISIKO.RENDAH;
@@ -44,8 +53,8 @@ function bangunFiturModel(batch, { tanggalAcuan, aturanReturBulan }) {
 
 /** Validasi dan ambil skor dari respons layanan prediksi. Melempar kalau bentuknya salah. */
 function bacaResponsPrediksi(respons, konfigurasi) {
-  const skor = Number(respons && respons.skor_risiko);
-  if (!respons || respons.skor_risiko === null || respons.skor_risiko === undefined || !Number.isFinite(skor) || skor < 0 || skor > 1) {
+  const skor = bacaSkor(respons && respons.skor_risiko);
+  if (skor === null || skor < 0 || skor > 1) {
     throw new Error('Respons prediksi tidak berisi skor_risiko 0..1');
   }
   const skorBulat = Number(skor.toFixed(4)); // DECIMAL(5,4)

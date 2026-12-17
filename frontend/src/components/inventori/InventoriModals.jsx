@@ -87,12 +87,13 @@ export function FilterBatchModal({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">Tingkat Risiko</label>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
               {[
                 { id: 'semua', label: 'Semua' },
                 { id: 'tinggi', label: 'Tinggi' },
                 { id: 'sedang', label: 'Sedang' },
                 { id: 'rendah', label: 'Aman' },
+                { id: 'belum_tersedia', label: 'Belum Ada' },
               ].map((pill) => (
                 <button
                   key={pill.id}

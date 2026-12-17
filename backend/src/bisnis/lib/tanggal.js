@@ -44,7 +44,7 @@ function valid(nilai) {
  */
 function tambahBulan(nilai, bulan) {
   const t = keTanggal(nilai);
-  if (t === null) return null;
+  if (t === null || typeof bulan !== 'number' || !Number.isInteger(bulan)) return null;
   const d = new Date(t);
   const y = d.getUTCFullYear();
   const m = d.getUTCMonth() + bulan;
@@ -61,8 +61,16 @@ function selisihHari(target, acuan) {
   return Math.round((a - b) / MS_SEHARI);
 }
 
+/**
+ * Bandingkan dua tanggal: negatif (a < b), 0 (sama), positif (a > b).
+ * null kalau salah satu tidak valid, supaya null tidak terbaca sebagai 1970-01-01.
+ * Catatan: di JS `null >= 0` bernilai true, jadi pemanggil wajib cek null dulu.
+ */
 function bandingkan(a, b) {
-  return keTanggal(a) - keTanggal(b);
+  const ta = keTanggal(a);
+  const tb = keTanggal(b);
+  if (ta === null || tb === null) return null;
+  return ta - tb;
 }
 
 module.exports = { normalisasi, valid, tambahBulan, selisihHari, bandingkan };

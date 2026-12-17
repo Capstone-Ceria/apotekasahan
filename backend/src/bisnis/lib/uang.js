@@ -6,13 +6,17 @@
  * driver pg datang sebagai string, jadi parsing string dilakukan manual.
  */
 function keSen(nilai) {
-  if (nilai === null || nilai === undefined || nilai === '') return 0;
-  if (typeof nilai === 'number') return Math.round(nilai * 100);
+  if (nilai === null || nilai === undefined) return 0;
+  if (typeof nilai === 'number') {
+    if (!Number.isFinite(nilai)) throw new Error(`Nilai uang tidak valid: ${nilai}`);
+    return Math.round(nilai * 100);
+  }
   const s = String(nilai).trim();
+  if (s === '') return 0;
   const m = /^(-)?(\d+)(?:\.(\d{0,}))?$/.exec(s);
   if (!m) {
     const n = Number(s);
-    if (Number.isNaN(n)) throw new Error(`Nilai uang tidak valid: ${s}`);
+    if (!Number.isFinite(n)) throw new Error(`Nilai uang tidak valid: ${s}`);
     return Math.round(n * 100);
   }
   const desimal = (m[3] || '').padEnd(3, '0');

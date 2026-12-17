@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   api,
+  USE_MOCK,
   DEFAULT_PROFILE,
   DEFAULT_KATEGORI,
   DEFAULT_SOP_STEPS,
@@ -65,6 +66,13 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
 
   const [loading, setLoading] = useState(false);
   const [savingPbfId, setSavingPbfId] = useState(null);
+  const [cacheInfo, setCacheInfo] = useState({
+    backend: 'IndexedDB',
+    count: 0,
+    totalBytes: 0,
+    lastSyncedAt: null,
+  });
+  const [cacheBusy, setCacheBusy] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -95,9 +103,6 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
   const [privacyMode, setPrivacyMode] = useState(
     () => localStorage.getItem('simaaf_privacy_mode') === 'true'
   );
-  const [mobileQueueFirst, setMobileQueueFirst] = useState(
-    () => localStorage.getItem('simaaf_mobile_queue_first') !== 'false'
-  );
 
   // Modal tambah PBF & kategori
   const [showAddPbfModal, setShowAddPbfModal] = useState(false);
@@ -119,9 +124,26 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
   const fileInputRef = useRef(null);
   const backupInputRef = useRef(null);
 
+  const refreshCacheInfo = async () => {
+    if (typeof api.getCacheInfo !== 'function') return;
+    try {
+      const stats = await api.getCacheInfo();
+      if (stats) setCacheInfo(stats);
+    } catch {
+      // abaikan
+    }
+  };
+
   useEffect(() => {
     loadAllData();
+    refreshCacheInfo();
   }, []);
+
+  useEffect(() => {
+    if (selectedSection === 'cadangan') {
+      refreshCacheInfo();
+    }
+  }, [selectedSection]);
 
   const flashSuccess = (msg) => {
     setErrorMsg('');
@@ -135,22 +157,30 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
     setTimeout(() => setErrorMsg(''), 4500);
   };
 
-  const loadAllData = async () => {
+  const loadAllData = async (opts = {}) => {
     try {
+      const force = Boolean(opts?.forceRefresh);
       const [dList, sData, pData, kList, sSteps, kAccess] = await Promise.all([
-        api.getDistributors(),
+        USE_MOCK ? api.getDistributors() : api.getDistributors({ forceRefresh: force }),
         api.getSettings(),
         api.getProfile(),
         api.getKategoriList(),
         api.getSopSteps(),
         api.getKaryawanSettingsAccess(),
       ]);
+      const serverLogo =
+        pData?.logo_url && !String(pData.logo_url).startsWith('/logo-') ? pData.logo_url : '';
+      const effectiveLogo =
+        (currentLogoUrl && !currentLogoUrl.startsWith('/logo-') ? currentLogoUrl : '') || serverLogo;
+      if (!currentLogoUrl && serverLogo && onLogoChange) {
+        onLogoChange(serverLogo);
+      }
       setDistributors(dList);
       setSettings(sData);
       setProfile((prev) => ({
         ...prev,
         ...pData,
-        logo_url: currentLogoUrl && !currentLogoUrl.startsWith('/logo-') ? currentLogoUrl : '',
+        logo_url: effectiveLogo,
       }));
       setKategoriList(kList);
       setSopSteps(Array.isArray(sSteps) && sSteps.length > 0 ? sSteps : DEFAULT_SOP_STEPS);
@@ -167,12 +197,37 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
       flashError('Ukuran logo maksimal 2 MB.');
       return;
     }
+    const applyLogoDataUrl = (dataUrl) => {
+      setProfile((prev) => ({ ...prev, logo_url: dataUrl }));
+      if (onLogoChange) onLogoChange(dataUrl);
+      flashSuccess('Logo Apotek diperbarui. Klik Simpan Profil Apotek untuk menyinkronkan ke server.');
+    };
     const reader = new FileReader();
     reader.onload = () => {
-      const newUrl = reader.result;
-      setProfile((prev) => ({ ...prev, logo_url: newUrl }));
-      if (onLogoChange) onLogoChange(newUrl);
-      flashSuccess('Logo Apotek berhasil diperbarui!');
+      const rawUrl = String(reader.result || '');
+      if (file.type === 'image/svg+xml' || file.size <= 120 * 1024) {
+        applyLogoDataUrl(rawUrl);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 256;
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const w = Math.max(1, Math.round((img.width || maxDim) * scale));
+          const h = Math.max(1, Math.round((img.height || maxDim) * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          applyLogoDataUrl(canvas.toDataURL('image/png'));
+        } catch {
+          applyLogoDataUrl(rawUrl);
+        }
+      };
+      img.onerror = () => applyLogoDataUrl(rawUrl);
+      img.src = rawUrl;
     };
     reader.readAsDataURL(file);
   };
@@ -188,9 +243,8 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
     if (e) e.preventDefault();
     setLoading(true);
     try {
-      const { logo_url, ...rest } = profile;
-      await api.updateProfile(rest);
-      flashSuccess('Profil & konfigurasi dokumen apotek tersimpan di perangkat.');
+      await api.updateProfile(profile);
+      flashSuccess('Profil & konfigurasi dokumen apotek berhasil disimpan.');
       if (onSettingsUpdated) onSettingsUpdated();
     } catch (err) {
       flashError(err.message || 'Gagal menyimpan profil apotek.');
@@ -222,7 +276,7 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
     setSavingPbfId(pbfId);
     try {
       await api.updateAturanDistributor(pbfId, newBulan);
-      await loadAllData();
+      await loadAllData({ forceRefresh: true });
       flashSuccess('Aturan retur PBF diperbarui & seluruh batch terkait dihitung ulang.');
       if (onSettingsUpdated) onSettingsUpdated();
     } catch (err) {
@@ -238,26 +292,35 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
       flashError('Nama PBF wajib diisi.');
       return;
     }
+    const aturanBulan = Number(newPbf.aturan_retur_bulan);
     const item = {
       id: Date.now(),
       kode: newPbf.kode.trim() || `DST-${String(distributors.length + 1).padStart(3, '0')}`,
       nama: newPbf.nama.trim(),
-      aturan_retur_bulan: Number(newPbf.aturan_retur_bulan) || 3,
+      aturan_retur_bulan: Number.isFinite(aturanBulan) ? aturanBulan : 3,
       telepon: newPbf.telepon.trim() || '-',
       kontak: newPbf.kontak.trim() || 'Bagian Retur',
     };
-    const res = await api.addDistributor(item);
-    setDistributors(res.data);
-    setShowAddPbfModal(false);
-    setNewPbf({ kode: '', nama: '', aturan_retur_bulan: 3, telepon: '', kontak: '' });
-    flashSuccess(`PBF "${item.nama}" ditambahkan & tersimpan.`);
+    try {
+      const res = await api.addDistributor(item);
+      setDistributors(res.data);
+      setShowAddPbfModal(false);
+      setNewPbf({ kode: '', nama: '', aturan_retur_bulan: 3, telepon: '', kontak: '' });
+      flashSuccess(`PBF "${item.nama}" ditambahkan & tersimpan.`);
+    } catch (err) {
+      flashError(err?.message || 'Gagal menambahkan PBF baru.');
+    }
   };
 
   const handleDeletePbf = async (id, nama) => {
     if (!window.confirm(`Hapus PBF "${nama}" dari daftar rekanan?`)) return;
-    const res = await api.deleteDistributor(id);
-    setDistributors(res.data);
-    flashSuccess(`PBF "${nama}" dihapus.`);
+    try {
+      const res = await api.deleteDistributor(id);
+      setDistributors(res.data);
+      flashSuccess(`PBF "${nama}" dihapus.`);
+    } catch (err) {
+      flashError(err?.message || 'Gagal menghapus PBF.');
+    }
   };
 
   const handleAddKategori = async (e) => {
@@ -273,32 +336,81 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
       masa_pantau_hari: Number(newKat.masa_pantau_hari) || 30,
       jenis: newKat.jenis,
     };
+    const prev = kategoriList;
     const next = [...kategoriList, item];
     setKategoriList(next);
-    await api.saveKategoriList(next);
-    setShowAddKatModal(false);
-    setNewKat({ nama: '', stok_minimum: 15, masa_pantau_hari: 30, jenis: 'Bebas' });
-    flashSuccess(`Kategori "${item.nama}" ditambahkan & tersimpan.`);
+    try {
+      await api.saveKategoriList(next);
+      setShowAddKatModal(false);
+      setNewKat({ nama: '', stok_minimum: 15, masa_pantau_hari: 30, jenis: 'Bebas' });
+      flashSuccess(`Kategori "${item.nama}" ditambahkan & tersimpan.`);
+    } catch (err) {
+      setKategoriList(prev);
+      flashError(err?.message || 'Gagal menyimpan kategori baru.');
+    }
   };
 
   const handleDeleteKategori = async (id, nama) => {
     if (!window.confirm(`Hapus kategori "${nama}"?`)) return;
+    const prev = kategoriList;
     const next = kategoriList.filter((k) => k.id !== id);
     setKategoriList(next);
-    await api.saveKategoriList(next);
-    flashSuccess(`Kategori "${nama}" dihapus.`);
+    try {
+      await api.saveKategoriList(next);
+      flashSuccess(`Kategori "${nama}" dihapus.`);
+    } catch (err) {
+      setKategoriList(prev);
+      flashError(err?.message || 'Gagal menghapus kategori.');
+    }
+  };
+
+  const handleForceRefreshCache = async () => {
+    setCacheBusy(true);
+    try {
+      if (typeof api.forceRefreshAll === 'function') {
+        const stats = await api.forceRefreshAll();
+        if (stats) setCacheInfo(stats);
+      }
+      await loadAllData();
+      await refreshCacheInfo();
+      if (onSettingsUpdated) onSettingsUpdated();
+      flashSuccess('Seluruh data berhasil disegarkan langsung dari server Supabase.');
+    } catch (err) {
+      flashError(err?.message || 'Gagal menyegarkan data dari server.');
+    } finally {
+      setCacheBusy(false);
+    }
+  };
+
+  const handleClearLocalCache = async () => {
+    setCacheBusy(true);
+    try {
+      if (typeof api.clearLocalCache === 'function') {
+        await api.clearLocalCache();
+      }
+      await refreshCacheInfo();
+      flashSuccess('Cache penyimpanan browser (IndexedDB & memori) berhasil dibersihkan.');
+    } catch (err) {
+      flashError(err?.message || 'Gagal membersihkan cache browser.');
+    } finally {
+      setCacheBusy(false);
+    }
   };
 
   const handleExportJsonBackup = async () => {
-    const snapshot = await api.exportFullBackup();
-    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `cadangan_simaaf_${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    flashSuccess('Berkas cadangan penuh (.json) berhasil diunduh.');
+    try {
+      const snapshot = await api.exportFullBackup();
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cadangan_simaaf_${new Date().toISOString().split('T')[0]}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      flashSuccess('Berkas cadangan penuh (.json) berhasil diunduh.');
+    } catch (err) {
+      flashError(err?.message || 'Gagal mengunduh berkas cadangan JSON.');
+    }
   };
 
   const handleImportJsonBackup = (e) => {
@@ -327,44 +439,58 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
     if (!window.confirm('Kembalikan seluruh batch, PBF, profil, dan aturan ke data awal demo?')) {
       return;
     }
-    await api.resetDemoData();
-    await loadAllData();
-    if (onSettingsUpdated) onSettingsUpdated();
-    flashSuccess('Seluruh data berhasil dikembalikan ke setelan awal demo.');
+    try {
+      await api.resetDemoData();
+      await loadAllData();
+      if (onSettingsUpdated) onSettingsUpdated();
+      flashSuccess('Seluruh data berhasil dikembalikan ke setelan awal demo.');
+    } catch (err) {
+      flashError(err?.message || 'Gagal mereset data demo.');
+    }
   };
 
   const handleExportAllBatchesCsv = async () => {
-    const res = await api.getBatches();
-    const rowsData = res.data || [];
-    const headers = [
-      'Nama Obat',
-      'Nomor Batch',
-      'Distributor PBF',
-      'Batas Retur',
-      'Tanggal ED',
-      'Sisa Stok',
-      'Nilai Total (Rp)',
-      'Status Retur',
-    ];
-    const rows = rowsData.map((b) => [
-      b.nama_obat,
-      b.nomor_batch,
-      b.nama_distributor || '-',
-      b.batas_retur || '-',
-      b.tanggal_kedaluwarsa || '-',
-      b.jumlah_saat_ini ?? 0,
-      b.nilai_total || 0,
-      b.status_retur || '-',
-    ]);
-    exportToExcelCsv(`semua_batch_simaaf_${settings.tanggal_acuan}.csv`, headers, rows);
-    flashSuccess(`Diekspor ${rowsData.length} batch persediaan ke CSV.`);
+    try {
+      const res = await api.getBatches();
+      const rowsData = res.data || [];
+      const headers = [
+        'Nama Obat',
+        'Nomor Batch',
+        'Distributor PBF',
+        'Batas Retur',
+        'Tanggal ED',
+        'Sisa Stok',
+        'Nilai Total (Rp)',
+        'Status Retur',
+      ];
+      const rows = rowsData.map((b) => [
+        b.nama_obat,
+        b.nomor_batch,
+        b.nama_distributor || '-',
+        b.batas_retur || '-',
+        b.tanggal_kedaluwarsa || '-',
+        b.jumlah_saat_ini ?? 0,
+        b.nilai_total || 0,
+        b.status_retur || '-',
+      ]);
+      exportToExcelCsv(`semua_batch_simaaf_${settings.tanggal_acuan}.csv`, headers, rows);
+      flashSuccess(`Diekspor ${rowsData.length} batch persediaan ke CSV.`);
+    } catch (err) {
+      flashError(err?.message || 'Gagal mengekspor data batch ke CSV.');
+    }
   };
 
   const handleToggleKaryawanAccess = async (sectionId, allowed) => {
+    const prev = karyawanAccess;
     const next = { ...karyawanAccess, [sectionId]: allowed };
     setKaryawanAccess(next);
-    await api.saveKaryawanSettingsAccess(next);
-    flashSuccess('Hak akses pengaturan karyawan diperbarui.');
+    try {
+      await api.saveKaryawanSettingsAccess(next);
+      flashSuccess('Hak akses pengaturan karyawan diperbarui.');
+    } catch (err) {
+      setKaryawanAccess(prev);
+      flashError(err?.message || 'Gagal memperbarui hak akses karyawan.');
+    }
   };
 
   const defaultPageLabels = useMemo(
@@ -494,11 +620,13 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
             : []),
           {
             id: 'cadangan',
-            label: 'Cadangkan, Pulihkan & Reset',
-            subtitle: 'Ekspor JSON/CSV & kembalikan data demo',
+            label: USE_MOCK ? 'Cadangkan, Pulihkan & Reset' : 'Cadangan & Cache Data',
+            subtitle: USE_MOCK
+              ? 'Ekspor JSON/CSV & kembalikan data demo'
+              : 'Ekspor cadangan JSON/CSV & kelola cache lokal',
             icon: Database,
             iconClass: 'bg-slate-100 text-slate-700 border-slate-200',
-            keywords: 'backup cadangan restore pulihkan json csv export reset data demo localstorage',
+            keywords: 'backup cadangan restore pulihkan json csv export reset data demo localstorage cache',
           },
           {
             id: 'bantuan',
@@ -994,10 +1122,7 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
                   >
                     <option value="0">0 Bulan (Tidak Terima Retur)</option>
                     <option value="1">1 Bulan Sebelum Exp</option>
-                    <option value="2">2 Bulan Sebelum Exp</option>
                     <option value="3">3 Bulan Sebelum Exp</option>
-                    <option value="4">4 Bulan Sebelum Exp</option>
-                    <option value="5">5 Bulan Sebelum Exp</option>
                     <option value="6">6 Bulan Sebelum Exp</option>
                   </select>
                 </div>
@@ -1069,23 +1194,12 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
                 onChange={(val) => {
                   setPrivacyMode(val);
                   localStorage.setItem('simaaf_privacy_mode', String(val));
+                  window.dispatchEvent(new CustomEvent('simaaf:privacy-changed', { detail: { enabled: val } }));
                   flashSuccess(val ? 'Mode Privasi aktif secara default.' : 'Nominal Rupiah tampil otomatis.');
                 }}
                 label="Mode Privasi (Sembunyikan Nominal Otomatis)"
                 description="Tutupi angka Rupiah saat membuka aplikasi di dekat pelanggan."
               />
-              {isAdmin && (
-                <SettingToggle
-                  checked={mobileQueueFirst}
-                  onChange={(val) => {
-                    setMobileQueueFirst(val);
-                    localStorage.setItem('simaaf_mobile_queue_first', String(val));
-                    flashSuccess('Urutan kartu Beranda mobile diperbarui.');
-                  }}
-                  label="Utamakan Antrean Tindakan di Beranda Mobile"
-                  description="Tampilkan tugas retur prioritas lebih atas dari daftar pengawasan batch di HP."
-                />
-              )}
             </div>
 
             <div className="space-y-2">
@@ -1281,16 +1395,97 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
           </div>
         );
 
-      case 'cadangan':
+      case 'cadangan': {
+        const cacheKb = Math.max(0, Math.round((cacheInfo.totalBytes || 0) / 1024));
+        const cacheSyncLabel = cacheInfo.lastSyncedAt
+          ? new Date(cacheInfo.lastSyncedAt).toLocaleString('id-ID', {
+              day: '2-digit',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : 'Belum ada';
+
         return (
           <div className="space-y-3">
             <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs text-emerald-900 space-y-1">
-              <p className="font-bold">Portabilitas Data Tanpa Backend</p>
+              <p className="font-bold">
+                {USE_MOCK ? 'Portabilitas Data Lokal (Simulasi)' : 'Cadangan Data & Cache Penyimpanan Lokal'}
+              </p>
               <p className="text-[11px] text-emerald-800/80 leading-relaxed">
-                Seluruh transaksi tersimpan lokal di browser Anda. Unduh berkas cadangan (.json) untuk
-                memindahkan seluruh batch, aturan PBF, &amp; riwayat opname antar HP atau komputer apotek.
+                {USE_MOCK
+                  ? 'Seluruh transaksi tersimpan lokal di browser Anda. Unduh berkas cadangan (.json) untuk memindahkan seluruh batch, aturan PBF, & riwayat opname antar perangkat.'
+                  : 'Data utama tersimpan di Supabase PostgreSQL, sementara salinan baca cepat disimpan di cache IndexedDB browser agar perpindahan menu instan dan tetap bisa dibaca saat koneksi offline.'}
               </p>
             </div>
+
+            {!USE_MOCK && (
+              <div
+                data-testid="cache-storage-card"
+                className="rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-4 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                      <Database className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-bold text-slate-900">
+                        Cache Penyimpanan Browser ({cacheInfo.backend || 'IndexedDB'})
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Otomatis dibersihkan saat keluar (logout) atau ganti akun shift
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold shrink-0">
+                    SWR Aktif
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="rounded-xl bg-slate-50 border border-slate-200/70 px-2.5 py-2">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Entri</p>
+                    <p className="text-sm font-extrabold text-slate-900 tabular-nums mt-0.5">
+                      {cacheInfo.count || 0}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 border border-slate-200/70 px-2.5 py-2">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Ukuran</p>
+                    <p className="text-sm font-extrabold text-slate-900 tabular-nums mt-0.5">
+                      {cacheKb} KB
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 border border-slate-200/70 px-2.5 py-2">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Sinkron</p>
+                    <p className="text-xs font-bold text-slate-900 tabular-nums mt-1 truncate">
+                      {cacheSyncLabel}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={cacheBusy || !isOnline}
+                    onClick={handleForceRefreshCache}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${cacheBusy ? 'animate-spin' : ''}`} />
+                    <span>{cacheBusy ? 'Menyegarkan...' : 'Segarkan Semua Data'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cacheBusy}
+                    onClick={handleClearLocalCache}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-700 hover:text-rose-700 disabled:opacity-50 text-xs font-bold transition cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Bersihkan Cache Lokal</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white overflow-hidden">
               <button
@@ -1310,30 +1505,34 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
                 <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               </button>
 
-              <button
-                type="button"
-                onClick={() => backupInputRef.current?.click()}
-                className="w-full p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition text-left"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0">
-                    <UploadCloud className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-bold text-slate-900">Pulihkan dari Berkas Cadangan (.JSON)</p>
-                    <p className="text-[11px] text-slate-500">Muat ulang data dari perangkat lain</p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-              </button>
+              {USE_MOCK && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => backupInputRef.current?.click()}
+                    className="w-full p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition text-left"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0">
+                        <UploadCloud className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-bold text-slate-900">Pulihkan dari Berkas Cadangan (.JSON)</p>
+                        <p className="text-[11px] text-slate-500">Muat ulang data dari perangkat lain</p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
 
-              <input
-                ref={backupInputRef}
-                type="file"
-                accept=".json,application/json"
-                onChange={handleImportJsonBackup}
-                className="hidden"
-              />
+                  <input
+                    ref={backupInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={handleImportJsonBackup}
+                    className="hidden"
+                  />
+                </>
+              )}
 
               <button
                 type="button"
@@ -1352,25 +1551,28 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
                 <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               </button>
 
-              <button
-                type="button"
-                onClick={handleResetDemo}
-                className="w-full p-3.5 flex items-center justify-between gap-3 hover:bg-rose-50/70 transition text-left"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
-                    <RefreshCw className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-bold text-rose-700">Reset ke Data Demo Awal</p>
-                    <p className="text-[11px] text-slate-500">Kembalikan contoh 8 batch & 14 PBF standar</p>
+              {USE_MOCK && (
+                <button
+                  type="button"
+                  onClick={handleResetDemo}
+                  className="w-full p-3.5 flex items-center justify-between gap-3 hover:bg-rose-50/70 transition text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                      <RefreshCw className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-bold text-rose-700">Reset ke Data Demo Awal</p>
+                      <p className="text-[11px] text-slate-500">Kembalikan contoh 8 batch & 14 PBF standar</p>
+                    </div>
                   </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-rose-400 shrink-0" />
-              </button>
+                  <ChevronRight className="w-4 h-4 text-rose-400 shrink-0" />
+                </button>
+              )}
             </div>
           </div>
         );
+      }
 
       case 'akses_karyawan':
         if (!isAdmin) return null;
@@ -1391,17 +1593,29 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
           );
         }
         const handleSaveSop = async () => {
+          const prev = sopSteps;
           const cleaned = sopSteps.filter((s) => s.teks && s.teks.trim());
           setSopSteps(cleaned);
-          await api.saveSopSteps(cleaned);
-          setIsEditingSop(false);
-          flashSuccess('Panduan SOP Apotek berhasil diperbarui & tersimpan.');
+          try {
+            await api.saveSopSteps(cleaned);
+            setIsEditingSop(false);
+            flashSuccess('Panduan SOP Apotek berhasil diperbarui & tersimpan.');
+          } catch (err) {
+            setSopSteps(prev);
+            flashError(err?.message || 'Gagal menyimpan panduan SOP.');
+          }
         };
 
         const handleResetSop = async () => {
+          const prev = sopSteps;
           setSopSteps(DEFAULT_SOP_STEPS);
-          await api.saveSopSteps(DEFAULT_SOP_STEPS);
-          flashSuccess('Panduan SOP dikembalikan ke standar awal.');
+          try {
+            await api.saveSopSteps(DEFAULT_SOP_STEPS);
+            flashSuccess('Panduan SOP dikembalikan ke standar awal.');
+          } catch (err) {
+            setSopSteps(prev);
+            flashError(err?.message || 'Gagal mengatur ulang panduan SOP.');
+          }
         };
 
         return (
@@ -1465,9 +1679,11 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
                   <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
                     SIA {profile.sia}
                   </span>
-                  <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
-                    Data Simulasi
-                  </span>
+                  {USE_MOCK && (
+                    <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
+                      Data Simulasi
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -1573,9 +1789,11 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
                 <h2 className="text-sm sm:text-base font-black text-slate-950 truncate">
                   {activeDetailMeta?.label || 'Pengaturan'}
                 </h2>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold shrink-0">
-                  Data Simulasi
-                </span>
+                {USE_MOCK && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold shrink-0">
+                    Data Simulasi
+                  </span>
+                )}
               </div>
               <p className="text-[11px] text-slate-500 truncate">{activeDetailMeta?.subtitle || '-'}</p>
             </div>

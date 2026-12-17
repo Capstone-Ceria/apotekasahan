@@ -80,13 +80,25 @@ export function StatusRisikoBadge({ status, skor }) {
     );
   }
 
+  if (status === 'rendah') {
+    return (
+      <span
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0"
+        title={`Tingkat Risiko: ${Math.round((skor || 0.2) * 100)}%`}
+      >
+        <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+        Aman
+      </span>
+    );
+  }
+
   return (
     <span
-      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0"
-      title={`Tingkat Risiko: ${Math.round((skor || 0.2) * 100)}%`}
+      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap shrink-0"
+      title="Skor risiko belum tersedia"
     >
-      <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
-      Aman
+      <Clock className="w-3 h-3 text-slate-500 shrink-0" />
+      Belum Tersedia
     </span>
   );
 }
