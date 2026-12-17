@@ -229,6 +229,11 @@ export function FakturInputPage({ onBatchSaved }) {
         );
         return;
       }
+      const hargaTeks = String(it.harga_beli_satuan ?? '').trim();
+      if (hargaTeks === '' || !Number.isFinite(Number(hargaTeks)) || Number(hargaTeks) < 0) {
+        setErrorMsg(`Baris ke-${i + 1}: Harga beli satuan wajib diisi dengan angka (boleh 0 untuk barang bonus).`);
+        return;
+      }
     }
 
     setIsProcessing(true);

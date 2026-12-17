@@ -336,7 +336,11 @@ export function buatLiveApi({
           tanggal_masuk: item.tanggal_masuk,
           tanggal_kedaluwarsa: item.tanggal_kedaluwarsa,
           jumlah: Number(item.jumlah),
-          harga_beli_satuan: Number(item.harga_beli_satuan),
+          // Harga kosong dikirim null supaya ditolak backend, bukan diam-diam jadi Rp0
+          harga_beli_satuan:
+            item.harga_beli_satuan === null || item.harga_beli_satuan === undefined || String(item.harga_beli_satuan).trim() === ''
+              ? null
+              : Number(item.harga_beli_satuan),
           keterangan: item.keterangan || 'Input via formulir faktur',
         })),
       };
