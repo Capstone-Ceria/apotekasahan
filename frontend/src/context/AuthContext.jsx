@@ -17,7 +17,7 @@ export function AuthProvider({ children }) {
           setUser(
             active || {
               id: 1,
-              nama: 'Ibu Anni (Komisaris)',
+              nama: 'Pemilik Apotek',
               email: 'admin@apotek.local',
               role: 'admin',
             }

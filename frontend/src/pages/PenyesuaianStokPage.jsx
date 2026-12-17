@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { api } from '../services/api';
+import { api, USE_MOCK } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import {
-  exportToExcelCsv,
   parseUploadedDocument,
   downloadTemplateOpnameCsv,
 } from '../utils/fileTools';
@@ -11,9 +10,7 @@ import {
   Search,
   CheckCircle2,
   AlertTriangle,
-  History,
   Save,
-  Clock,
   PackageCheck,
   Building2,
   Calendar,
@@ -61,9 +58,6 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
     }
   }, [preselectedBatch, batches]);
 
-  /**
-   * Memuat daftar batch persediaan, master obat/PBF, dan riwayat log opname rak.
-   */
   const loadBatchesAndLogs = async () => {
     try {
       const [bRes, logs, distRes, oList] = await Promise.all([
@@ -114,35 +108,6 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
     const current = Number(jumlahFisik) || 0;
     const updated = Math.max(0, current + delta);
     setJumlahFisik(updated);
-  };
-
-  const handleExportLogsCsv = () => {
-    if (riwayat.length === 0) return;
-    const headers = [
-      'Waktu',
-      'Nama Obat',
-      'Nomor Batch',
-      'Stok Sebelum',
-      'Stok Sesudah',
-      'Selisih',
-      'Alasan',
-      'Petugas',
-    ];
-    const rows = riwayat.map((l) => [
-      l.waktu || l.tanggal || '-',
-      l.nama_obat,
-      l.nomor_batch,
-      l.jumlah_sebelum,
-      l.jumlah_sesudah,
-      l.selisih,
-      l.alasan,
-      l.petugas,
-    ]);
-    exportToExcelCsv(
-      `log_opname_simaaf_${new Date().toISOString().split('T')[0]}.csv`,
-      headers,
-      rows
-    );
   };
 
   const handleSubmit = async (e) => {
@@ -261,7 +226,7 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
       const matched = batches.find(
         (b) =>
           (noLower && String(b.nomor_batch || '').trim().toLowerCase() === noLower) ||
-          (Number(b.obat_id) === Number(it.obat_id) &&
+          (String(b.obat_id) === String(it.obat_id) &&
             String(b.nama_obat || '').toLowerCase() === String(it.nama_obat || '').toLowerCase() &&
             String(b.tanggal_kedaluwarsa || '') === String(it.tanggal_kedaluwarsa || ''))
       );
@@ -303,42 +268,36 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
   };
 
   const totalOpnameCount = riwayat.length;
-  const netSelisih = riwayat.reduce((acc, curr) => acc + (curr.selisih || 0), 0);
-  const totalUnitSistem = batches.reduce((acc, b) => acc + (b.jumlah_saat_ini || 0), 0);
-  const totalAbsSelisih = riwayat.reduce((acc, curr) => acc + Math.abs(Number(curr.selisih) || 0), 0);
-  const akurasiRakPct =
-    totalUnitSistem + totalAbsSelisih > 0
-      ? ((totalUnitSistem / (totalUnitSistem + totalAbsSelisih)) * 100).toFixed(1)
-      : '100.0';
 
   return (
     <div className="space-y-3">
-      {/* Header Halaman Opname + Mode Switcher (Satuan vs Impor Dokumen / Migrasi Cepat) */}
       <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-2xs space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-              <ClipboardCheck className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
-                  Stok Opname &amp; Migrasi Cepat
-                </h2>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
-                  Data Simulasi
+        <div className="flex items-start gap-2.5 min-w-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <ClipboardCheck className="w-4 h-4 sm:w-5 sm:h-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                Stok Opname<span className="hidden sm:inline"> &amp; Migrasi Cepat</span>
+              </h2>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {USE_MOCK && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                    <span className="sm:hidden">Simulasi</span>
+                    <span className="hidden sm:inline">Data Simulasi</span>
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 tabular-nums">
+                  <PackageCheck className="w-3 h-3 text-emerald-600" />
+                  <span>{totalOpnameCount} Log</span>
                 </span>
               </div>
-              <p className="text-[11px] sm:text-xs text-slate-500 truncate">
-                Cek fisik rak satuan atau impor massal stok awal apotek lama.
-              </p>
             </div>
+            <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 leading-snug">
+              Cek fisik rak satuan atau impor massal stok awal apotek lama.
+            </p>
           </div>
-
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shrink-0 tabular-nums">
-            <PackageCheck className="w-3.5 h-3.5 text-emerald-600" />
-            <span>{totalOpnameCount} Log</span>
-          </span>
         </div>
 
         <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200/70">
@@ -396,9 +355,9 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Kolom Kiri: Form Satuan ATAU Impor Dokumen & Migrasi Stok Awal */}
-        <div className="lg:col-span-7 space-y-3">
+      <div className="space-y-3">
+        {/* Form Satuan ATAU Impor Dokumen & Migrasi Stok Awal */}
+        <div className="space-y-3">
           {opnameMode === 'satuan' ? (
             <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
               <form onSubmit={handleSubmit} className="space-y-4">
@@ -760,87 +719,6 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
               )}
             </div>
           )}
-        </div>
-
-        {/* Kolom Kanan: Buku Catatan Audit */}
-        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3.5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3 gap-2">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <History className="w-4 h-4 text-emerald-600" />
-              <span>Riwayat Audit ({riwayat.length})</span>
-            </h3>
-
-            <button
-              type="button"
-              onClick={handleExportLogsCsv}
-              disabled={riwayat.length === 0}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition disabled:opacity-50"
-            >
-              <Download className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Ekspor CSV</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
-            <div>
-              <span className="text-[11px] text-slate-500 block">Akumulasi Selisih</span>
-              <span
-                className={`text-sm font-extrabold tabular-nums ${
-                  netSelisih < 0 ? 'text-rose-600' : 'text-emerald-600'
-                }`}
-              >
-                {netSelisih > 0 ? `+${netSelisih}` : netSelisih} Unit
-              </span>
-            </div>
-            <div>
-              <span className="text-[11px] text-slate-500 block">Akurasi Rak</span>
-              <span className="text-sm font-extrabold text-slate-900 tabular-nums">
-                {akurasiRakPct}% Sesuai
-              </span>
-            </div>
-          </div>
-
-          <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-            {riwayat.map((log) => (
-              <div
-                key={log.id}
-                className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/50 space-y-1.5 text-xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <h5 className="font-bold text-slate-900 truncate">{log.nama_obat}</h5>
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
-                      log.selisih < 0
-                        ? 'bg-rose-100 text-rose-700'
-                        : 'bg-emerald-100 text-emerald-700'
-                    }`}
-                  >
-                    {log.selisih > 0 ? `+${log.selisih}` : log.selisih} unit
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2 text-[11px] text-slate-500 font-mono">
-                  <span>{log.nomor_batch}</span>
-                  <span>•</span>
-                  <span>
-                    {log.jumlah_sebelum} → {log.jumlah_sesudah}
-                  </span>
-                </div>
-
-                <p className="text-[11px] text-slate-600 bg-white p-2 rounded-lg border border-slate-100">
-                  {log.alasan}
-                </p>
-
-                <div className="flex items-center justify-between text-[10px] text-slate-500">
-                  <span className="flex items-center gap-1 tabular-nums">
-                    <Clock className="w-3 h-3 text-slate-400" />
-                    <span>{log.waktu || log.tanggal || '-'}</span>
-                  </span>
-                  <span className="font-semibold text-slate-700">{log.petugas}</span>
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
     </div>

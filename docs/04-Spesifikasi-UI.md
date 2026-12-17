@@ -6,9 +6,9 @@
 
 | | |
 |---|---|
-| **Versi Dokumen** | 1.0 |
+| **Versi Dokumen** | 1.1 |
 | **Tanggal Dibuat** | 16 November 2026 |
-| **Terakhir Direvisi** | 18 November 2026 |
+| **Terakhir Direvisi** | 1 Desember 2026 |
 | **Disusun Oleh** | Nugroho Anjar Abidin, Dio Stania Adinata |
 | **Tech Stack Frontend** | React 18, Vite, Tailwind CSS, shadcn/ui, Lucide Icons, Axios |
 | **Status** | Panduan Resmi Tim Frontend (A26-CS114) |
@@ -16,7 +16,7 @@
 ### Pengantar & Prinsip Desain
 
 > **Catatan untuk Developer Frontend (Nugroho / Rekan Tim):**
-> Target pengguna kita adalah **Bu Anni (Komisaris)** dan **karyawan apotek di Kisaran**. Sebagian besar dari mereka tidak terbiasa dengan istilah IT yang rumit, dan sehari-hari bekerja melayani pembeli di apotek sambil sesekali mengecek layar laptop atau HP.
+> Target pengguna kita adalah **Pemilik Apotek** dan **karyawan apotek di Kisaran**. Sebagian besar dari mereka tidak terbiasa dengan istilah IT yang rumit, dan sehari-hari bekerja melayani pembeli di apotek sambil sesekali mengecek layar laptop atau HP.
 > 
 > Karena itu, prinsip desain kita:
 > 1. **Sederhana & Jelas:** Hindari dashboard yang terlalu ramai. Informasi tenggat retur dan obat kedaluwarsa harus langsung terlihat dalam 3 detik pertama.
@@ -95,37 +95,43 @@ Aplikasi menggunakan layout **Sidebar Responsif + Top Header**:
 
 ```
 +-------------------------------------------------------------------------+
-| [Logo Apotek] SIMAAF       | Tanggal Acuan: 31 Okt 2026 | [User] Anni ▼ |
+| [Logo Apotek] SIMAAF       | Acuan: 2026-10-31   | [PM] Pemilik ⇄  |
 +-------------------------------------------------------------------------+
 | [≡] SIDEBAR                | CONTENT AREA                               |
 |                            |                                            |
-| 📊 Dashboard (Admin)       | [Breadcrumb: Home / Input Faktur]          |
+| 📊 Dashboard (Pemilik)     | [Breadcrumb: SIMAAF / Input Faktur]        |
 | 📥 Input Faktur (AI)       |                                            |
-| 📦 Tabel Stok & Batch      | +----------------------------------------+ |
-| ⚠️ Pengingat & Retur (18)  | | Card / Form / Tabel                    | |
-| ⚖️ Penyesuaian Stok        | |                                        | |
-| 📅 Kalender Tenggat        | |                                        | |
-| ⚙️ Pengaturan (Admin)      | +----------------------------------------+ |
-| 🚪 Keluar                  |                                            |
+| 📦 Stok & Batch            | +----------------------------------------+ |
+| ⚠️ Retur & Kedaluwarsa     | | Card / Form / Tabel                    | |
+| ⚖️ Stok Opname             | |                                        | |
+| 📑 Laporan & Audit         | |                                        | |
+| 📅 Kalender PBF            | |                                        | |
+| ⚙️ Pengaturan              | +----------------------------------------+ |
+|                            |                                            |
 +-------------------------------------------------------------------------+
 ```
 
 ### 2.1 Komponen Header Atas
 - **Kiri:** Logo Apotek Asahan Farma + Akronim SIMAAF.
-- **Tengah:** Pill indikator `Tanggal Acuan Sistem: 31 Okt 2026` (Warna amber lembut agar semua pengguna sadar simulasi berbasis tanggal acuan).
+- **Tengah:** Pill indikator `Acuan 2026-10-31` & badge `Data Simulasi`.
 - **Kanan:**
   - Icon Lonceng (Badge jumlah pengingat mendesak).
-  - Profil Avatar + Nama (`Anni - Komisaris` atau `Karyawan`).
-  - Tombol Logout dengan konfirmasi dialog.
+  - Tombol peran ringkas (`PM Pemilik` atau `KR Karyawan`).
+  - Tombol Logout.
 
-### 2.2 Komponen Sidebar
-- **Dashboard** (`/dashboard`): Hanya tampil untuk role `admin`.
-- **Input Faktur** (`/faktur/input`): Tampil untuk `admin` dan `karyawan`.
-- **Tabel Persediaan** (`/inventori`): Tampil untuk semua role.
-- **Pengingat & Retur** (`/pengingat`): Tampil untuk semua role dengan pill badge warna merah jika ada retur mendesak.
-- **Penyesuaian Stok** (`/stok/penyesuaian`): Tampil untuk semua role.
-- **Kalender Tenggat** (`/kalender`): Tampil untuk semua role.
-- **Pengaturan** (`/pengaturan`): Hanya tampil untuk role `admin`.
+### 2.2 Komponen Sidebar & Navigasi Mobile
+- **Dashboard**: Hanya tampil untuk role `admin` (Pemilik); disembunyikan sepenuhnya untuk `karyawan`.
+- **Input Faktur**: Tampil untuk `admin` dan `karyawan`.
+- **Stok & Batch**: Tampil untuk semua role (menjadi halaman awal bawaan untuk `karyawan`).
+- **Retur & Kedaluwarsa**: Tampil untuk semua role dengan badge jumlah mendesak.
+- **Stok Opname**: Tampil untuk semua role.
+- **Laporan & Audit**: Menu terpisah untuk melihat riwayat opname, retur PBF, pemusnahan, & penjualan prioritas beserta filter dan ekspor. Tampil untuk semua role.
+- **Kalender PBF**: Tampil untuk semua role (di mobile mode Karyawan masuk ke sub-menu `Lainnya`).
+- **Pengaturan**: Tampil untuk `admin` penuh dan `karyawan` sesuai sub-menu yang diaktifkan di `Hak Akses Karyawan` (di mobile mode Karyawan masuk ke sub-menu `Lainnya`).
+
+Di layar HP (`< md`), navigasi bawah dibatasi maksimal **5 tab**:
+- **Pemilik:** `Beranda`, `Faktur`, `Stok`, `Retur`, `Opname`. (Pada `Beranda` tersedia 5 peluncur cepat animasi sejajar 1 baris: `Faktur`, `Ekspor`, `Laporan`, `Kalender`, `Setelan`.)
+- **Karyawan:** `Faktur`, `Stok`, `Retur`, `Opname`, `Lainnya` (`Laporan & Audit`, `Kalender PBF`, `Pengaturan`).
 
 ---
 
@@ -258,15 +264,23 @@ Digunakan karyawan saat melakukan cek fisik obat di rak apotek.
   5. Input `Alasan Penyesuaian`:
      - Pilihan cepat (Radio/Chips): `Barang Pecah / Bocor`, `Kemasan Rusak`, `Selisih Hitung`, `Lainnya`.
      - Catatan bebas (Textarea).
-  6. Tombol `Simpan Hasil Cek Fisik`.
-* **Tabel Riwayat Penyesuaian (Di Bawah Form):**
-  - Tabel 5 penyesuaian terakhir: Tanggal, Nama Obat, Petugas, Jumlah Awal, Jumlah Akhir, Selisih, dan Alasan.
+  6. Tombol `Simpan Hasil Opname`.
+* **Pemisahan Riwayat:** Riwayat audit tidak digabung di halaman Opname melainkan memiliki menu tersendiri di **Laporan & Audit** agar pencatatan lebih fokus.
 
 ---
 
-### 3.6 Halaman Dashboard Eksekutif (`/dashboard`) — *Admin Only*
+### 3.5B Halaman Laporan & Audit Terpadu (`laporan`)
 
-Halaman khusus untuk Bu Anni (Komisaris) guna memantau nilai aset apotek dan mengawasi potensi kerugian.
+Menyatukan riwayat perubahan stok opname, retur ke distributor PBF, pemusnahan obat kedaluwarsa (`catat dibuang`), dan penjualan prioritas FEFO:
+- **4 Kartu Metrik:** Total Catatan, Akurasi Rak (Opname), Nilai Retur PBF Terselamatkan, dan Nilai Pemusnahan.
+- **Filter Lengkap:** Tab kategori (`Semua`, `Stok Opname`, `Retur PBF`, `Pemusnahan`, `Prioritas Jual`), pencarian teks, rentang tanggal (`Dari` – `S/d`), serta filter tombol `Petugas` (`Semua`, `Pemilik`, `Karyawan`) dan `Dampak` (`Semua`, `Berkurang`, `Bertambah`, `Tetap`).
+- **Ekspor & Ringkasan PBF:** Tombol ekspor (`PDF`, `Word`, `Excel`, `XLSX`, `CSV`, `JSON`, `Cetak`) dan ringkasan stok aktif serta nilai retur per distributor PBF.
+
+---
+
+### 3.6 Halaman Dashboard Eksekutif (`dashboard`) — *Khusus Pemilik*
+
+Halaman khusus untuk Pemilik (`admin`) guna memantau nilai aset apotek, mengawasi potensi kerugian, serta meluncurkan modul cepat (5 menu ikon animasi di mobile: `Faktur`, `Ekspor`, `Laporan`, `Kalender`, `Setelan`).
 
 * **Baris 1: Metric Cards (Statistik Utama):**
   1. **Total Nilai Persediaan:** `Rp 185.420.000` (Subteks: 342 batch aktif).
@@ -283,9 +297,9 @@ Halaman khusus untuk Bu Anni (Komisaris) guna memantau nilai aset apotek dan men
 
 ---
 
-### 3.7 Halaman Pengaturan Sistem (`/pengaturan`) — *Admin Only*
+### 3.7 Halaman Pengaturan Sistem (`pengaturan`) — *Pemilik & Karyawan (Terbatas)*
 
-Halaman konfigurasi parameter aplikasi.
+Halaman konfigurasi parameter aplikasi. Pemilik (`admin`) memiliki akses penuh sekaligus menu **Hak Akses Karyawan** untuk menentukan 10 sub-menu apa saja yang boleh dibuka oleh akun `karyawan` (default: `preferensi`, `ai`, dan panduan SOP `bantuan` dalam mode hanya baca).
 
 * **Bagian 1: Pengaturan Simulasi & Ambang Batas:**
   - Input `Tanggal Acuan Sistem`: Date input (Default: `2026-10-31`). Dilengkapi penjelasan: *"Tanggal ini digunakan sistem sebagai dasar perhitungan pengingat dan simulasi data capstone."*

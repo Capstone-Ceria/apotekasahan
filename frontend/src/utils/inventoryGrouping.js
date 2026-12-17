@@ -16,7 +16,7 @@ export const FOLDER_TONE_STYLES = {
 };
 
 export function inferMedicineCategory(batch, obatMap) {
-  const fromMaster = obatMap.get(Number(batch.obat_id))?.kategori;
+  const fromMaster = obatMap.get(String(batch.obat_id))?.kategori;
   if (fromMaster) return fromMaster;
   const nama = (batch.nama_obat || '').toLowerCase();
   if (/amox|cefix|cipro|azith|cefad|kloram|antibiot/.test(nama)) return 'Antibiotik';

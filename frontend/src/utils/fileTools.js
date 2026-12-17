@@ -8,9 +8,6 @@ const DEFAULT_AI_CONFIG = {
   model: 'gemini-2.5-flash',
 };
 
-/**
- * Mengambil konfigurasi token AI yang disimpan pengguna di browser.
- */
 export function getAiConfig() {
   try {
     const raw = localStorage.getItem(AI_CONFIG_KEY);
@@ -28,9 +25,6 @@ export function getAiConfig() {
   }
 }
 
-/**
- * Menyimpan token API dan pilihan model AI ke penyimpanan lokal.
- */
 export function saveAiConfig(config) {
   const normalized = {
     provider: config.provider || 'gemini',
@@ -43,9 +37,6 @@ export function saveAiConfig(config) {
   return normalized;
 }
 
-/**
- * Memicu unduhan berkas di browser dari objek Blob.
- */
 function triggerDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -57,9 +48,6 @@ function triggerDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/**
- * Mengubah array data menjadi berkas CSV berstandar UTF-8 BOM agar rapi dibuka di Excel.
- */
 export function exportToExcelCsv(filename, headers, rows) {
   const escapeCell = (val) => {
     const str = String(val ?? '');
@@ -80,9 +68,6 @@ export function exportToExcelCsv(filename, headers, rows) {
   triggerDownload(blob, finalName);
 }
 
-/**
- * Mengunduh templat faktur CSV siap isi untuk impor cepat ke SIMAAF.
- */
 export function downloadTemplateFakturCsv() {
   const headers = [
     'Nama Obat',
@@ -100,9 +85,6 @@ export function downloadTemplateFakturCsv() {
   exportToExcelCsv('template_faktur_simaaf.csv', headers, sampleRows);
 }
 
-/**
- * Mengunduh templat Excel/CSV migrasi stok awal & opname massal untuk apotek yang sudah berjalan.
- */
 export function downloadTemplateOpnameCsv() {
   const headers = [
     'Nama Obat',
@@ -121,9 +103,6 @@ export function downloadTemplateOpnameCsv() {
   exportToExcelCsv('template_opname_migrasi_simaaf.csv', headers, sampleRows);
 }
 
-/**
- * Menghasilkan dan mengunduh berkas jadwal kalender standar iCalendar (.ics).
- */
 export function exportCalendarIcs(filename, milestones = []) {
   const formatIcsDate = (dateStr) => String(dateStr || '').replace(/[^0-9]/g, '').slice(0, 8);
   const escapeText = (text) =>
@@ -167,9 +146,6 @@ export function exportCalendarIcs(filename, milestones = []) {
   triggerDownload(blob, finalName);
 }
 
-/**
- * Menormalkan format tanggal dari DD/MM/YYYY atau YYYY-MM-DD menjadi YYYY-MM-DD.
- */
 function normalizeDate(raw) {
   const s = String(raw || '').trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
@@ -180,9 +156,6 @@ function normalizeDate(raw) {
   return '2027-06-30';
 }
 
-/**
- * Mencocokkan nama obat hasil pembacaan berkas dengan master obat yang ada.
- */
 function matchObatItem(rawName, obatList = []) {
   const cleanName = String(rawName || '').trim();
   const q = cleanName.toLowerCase();
@@ -200,9 +173,6 @@ function matchObatItem(rawName, obatList = []) {
   return partial || { id: Date.now() + Math.floor(Math.random() * 1000), nama: cleanName, satuan: 'unit' };
 }
 
-/**
- * Mencocokkan nama distributor dari dokumen dengan daftar PBF rekanan.
- */
 function matchDistributorId(rawDist, distributors = []) {
   const q = String(rawDist || '').toLowerCase().trim();
   if (!q || distributors.length === 0) return distributors[0]?.id || 1;
@@ -214,9 +184,6 @@ function matchDistributorId(rawDist, distributors = []) {
   return found ? found.id : distributors[0]?.id || 1;
 }
 
-/**
- * Membaca baris dari teks CSV/TSV menggunakan pemisah koma, titik koma, atau tab.
- */
 function parseDelimitedText(text, obatList) {
   const rawLines = text
     .replace(/^\uFEFF/, '')
@@ -358,9 +325,6 @@ async function extractTextFromOfficeZip(file) {
   return collected.join('\n');
 }
 
-/**
- * Mengubah file gambar menjadi string base64 tanpa awalan data URL.
- */
 function fileToBase64(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -374,9 +338,6 @@ function fileToBase64(file) {
   });
 }
 
-/**
- * Mengurai hasil JSON teks dari respons model AI menjadi struktur faktur SIMAAF.
- */
 function parseAiJsonResponse(rawText, obatList, distributors) {
   const cleaned = String(rawText || '')
     .replace(/```json/gi, '')

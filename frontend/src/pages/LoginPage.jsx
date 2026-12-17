@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { usePwa } from '../context/PwaContext';
 import { BrandLogo } from '../components/common/BrandLogo';
 import { PharmacySceneArtwork } from '../components/login/PharmacySceneArtwork';
 import { formatRupiah } from '../utils/formatters';
@@ -16,11 +17,13 @@ import {
   ShieldCheck,
   Plus,
   Minus,
-  RotateCcw
+  RotateCcw,
+  Download
 } from 'lucide-react';
 
 export function LoginPage({ onSuccess, logoUrl }) {
   const { login } = useAuth();
+  const { isInstalled, canNativeInstall, platform, triggerInstall } = usePwa();
   const [selectedRole, setSelectedRole] = useState('admin');
   const [email, setEmail] = useState('admin@apotek.local');
   const [password, setPassword] = useState('admin123');
@@ -77,7 +80,6 @@ export function LoginPage({ onSuccess, logoUrl }) {
 
   return (
     <div className="min-h-screen relative overflow-x-hidden bg-gradient-to-b from-[#EDF7FF] via-[#F2FBF7] to-[#CDEFE0] text-slate-900 flex flex-col justify-between font-sans">
-      {/* Lapisan Langit Pagi & Motif Apotek Halus di Bagian Atas (Di Belakang Konten) */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-[340px] z-0 overflow-hidden"
@@ -102,12 +104,10 @@ export function LoginPage({ onSuccess, logoUrl }) {
 
           <rect x="0" y="0" width="1440" height="190" fill="url(#skyHazeGrad)" />
 
-          {/* Matahari pagi lembut di ruang atas */}
           <circle cx="1140" cy="74" r="96" fill="url(#morningSunGlow)" />
           <circle cx="1140" cy="74" r="24" fill="#FDE68A" opacity="0.72" />
           <circle cx="1140" cy="74" r="15" fill="#FBBF24" opacity="0.48" />
 
-          {/* Awan langit atas */}
           <g className="animate-cloud-float">
             <g fill="#FFFFFF" opacity="0.88">
               <ellipse cx="260" cy="68" rx="56" ry="15" />
@@ -126,7 +126,6 @@ export function LoginPage({ onSuccess, logoUrl }) {
             </g>
           </g>
 
-          {/* Motif kapsul & daun apotek beropasitas rendah di tepi luar */}
           <g opacity="0.24" transform="translate(46, 130) rotate(-18)">
             <rect x="0" y="0" width="38" height="16" rx="8" fill="#38BDF8" />
             <rect x="19" y="0" width="19" height="16" rx="8" fill="#10B981" />
@@ -145,7 +144,6 @@ export function LoginPage({ onSuccess, logoUrl }) {
         </svg>
       </div>
 
-      {/* Bar Navigasi Atas */}
       <header className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-3.5 sm:pt-5 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 shrink-0">
           <BrandLogo logoUrl={logoUrl} className="w-9 h-9 shadow-sm" />
@@ -165,10 +163,8 @@ export function LoginPage({ onSuccess, logoUrl }) {
         </span>
       </header>
 
-      {/* Konten utama: kartu masuk dan simulasi interaktif */}
       <main className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-10 sm:py-6 lg:pt-6 lg:pb-32 flex items-center">
         <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          {/* Kolom Kiri Desktop: Judul & Simulasi Interaktif */}
           <section className="hidden lg:flex lg:col-span-7 flex-col gap-4 pt-2">
             <div className="space-y-2">
               <h1 className="text-4xl font-black text-slate-950 tracking-tight leading-[1.12]">
@@ -349,7 +345,6 @@ export function LoginPage({ onSuccess, logoUrl }) {
             </div>
           </section>
 
-          {/* Kolom Kanan: Kartu Masuk Bersih & Profesional */}
           <section className="lg:col-span-5 w-full max-w-md mx-auto">
             <div className="bg-white rounded-3xl border border-emerald-100/90 p-5 sm:p-6 shadow-[0_18px_48px_rgba(6,78,59,0.08)] space-y-4">
               <div className="space-y-1">
@@ -361,36 +356,29 @@ export function LoginPage({ onSuccess, logoUrl }) {
                 </p>
               </div>
 
-              {/* Pengalih Peran Ringkas */}
               <div className="p-1 rounded-2xl bg-emerald-50/70 grid grid-cols-2 gap-1 border border-emerald-200/60">
                 <button
                   type="button"
                   onClick={() => handleSelectRole('admin')}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all min-h-[42px] flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all min-h-[42px] flex items-center justify-center cursor-pointer ${
                     selectedRole === 'admin'
                       ? 'bg-white text-emerald-700 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <span>Ibu Anni</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-200/60">
-                    Pemilik
-                  </span>
+                  <span>Pemilik</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleSelectRole('karyawan')}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all min-h-[42px] flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all min-h-[42px] flex items-center justify-center cursor-pointer ${
                     selectedRole === 'karyawan'
                       ? 'bg-white text-emerald-700 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <span>Karyawan</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-200/80 text-slate-700 font-extrabold">
-                    Staf
-                  </span>
                 </button>
               </div>
 
@@ -453,6 +441,19 @@ export function LoginPage({ onSuccess, logoUrl }) {
                   {!loading && <ArrowRight className="w-4 h-4" />}
                 </button>
               </form>
+
+              {!isInstalled && (canNativeInstall || platform === 'ios') && (
+                <div className="pt-2.5 border-t border-slate-100 text-center">
+                  <button
+                    type="button"
+                    onClick={triggerInstall}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 hover:text-emerald-900 px-2.5 py-1 rounded-lg hover:bg-emerald-50 transition cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Pasang SIMAAF di perangkat</span>
+                  </button>
+                </div>
+              )}
             </div>
           </section>
         </div>

@@ -7,6 +7,7 @@ import {
   downloadTemplateFakturCsv,
   exportToExcelCsv,
 } from '../utils/fileTools';
+import { AiTokenModal } from '../components/faktur/AiTokenModal';
 import {
   UploadCloud,
   FileText,
@@ -21,9 +22,6 @@ import {
   Download,
   FileSpreadsheet,
   Sparkles,
-  Eye,
-  EyeOff,
-  X,
 } from 'lucide-react';
 
 export function FakturInputPage({ onBatchSaved }) {
@@ -37,10 +35,8 @@ export function FakturInputPage({ onBatchSaved }) {
   const [tanggalMasuk, setTanggalMasuk] = useState('2026-10-31');
   const [catatan, setCatatan] = useState('');
 
-  // Konfigurasi token API AI opsional untuk pembacaan faktur/dokumen akurat
   const [aiConfig, setAiConfig] = useState(() => getAiConfig());
   const [showAiModal, setShowAiModal] = useState(false);
-  const [showApiKey, setShowApiKey] = useState(false);
 
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -49,9 +45,6 @@ export function FakturInputPage({ onBatchSaved }) {
     loadMasters();
   }, []);
 
-  /**
-   * Mengambil daftar master distributor PBF dan daftar obat apotek.
-   */
   const loadMasters = async () => {
     try {
       const [dList, oList, settings] = await Promise.all([
@@ -68,9 +61,6 @@ export function FakturInputPage({ onBatchSaved }) {
     }
   };
 
-  /**
-   * Memproses unggahan berkas foto faktur, Excel/CSV, atau Word/dokumen.
-   */
   const handleFileUpload = async (file) => {
     if (!file) return;
     setErrorMsg('');
@@ -100,7 +90,7 @@ export function FakturInputPage({ onBatchSaved }) {
     }
   };
 
-  const handleSimulateDummyInvoice = async () => {
+  const handleMuatContohFaktur = async () => {
     setErrorMsg('');
     setSuccessMsg('');
     setIsProcessing(true);
@@ -139,7 +129,7 @@ export function FakturInputPage({ onBatchSaved }) {
     updated[index][field] = value;
 
     if (field === 'obat_id') {
-      const selected = obatList.find((o) => o.id === Number(value));
+      const selected = obatList.find((o) => String(o.id) === String(value));
       if (selected) {
         updated[index].nama_obat = selected.nama;
         updated[index].satuan = selected.satuan;
@@ -281,7 +271,7 @@ export function FakturInputPage({ onBatchSaved }) {
 
           <button
             type="button"
-            onClick={handleSimulateDummyInvoice}
+            onClick={handleMuatContohFaktur}
             disabled={isProcessing}
             className="inline-flex items-center justify-center gap-1 px-2 sm:px-3 min-h-[42px] sm:min-h-0 h-10 sm:h-9 rounded-xl border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-700 text-[11px] sm:text-xs font-bold transition disabled:opacity-60"
           >
@@ -581,22 +571,22 @@ export function FakturInputPage({ onBatchSaved }) {
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-100 text-slate-600 font-bold text-[11px]">
-                    <th className="py-3 px-4">Nama Obat</th>
-                    <th className="py-3 px-4">Nomor Batch</th>
-                    <th className="py-3 px-4">Tgl Kedaluwarsa</th>
-                    <th className="py-3 px-4">Jumlah</th>
-                    <th className="py-3 px-4">Harga Beli (Rp)</th>
-                    <th className="py-3 px-4 text-center">Hapus</th>
+                    <th className="py-2.5 pl-3 pr-2">Nama Obat</th>
+                    <th className="py-2.5 px-2">Nomor Batch</th>
+                    <th className="py-2.5 px-2">Tgl Kedaluwarsa</th>
+                    <th className="py-2.5 px-2">Jumlah</th>
+                    <th className="py-2.5 px-2">Harga Beli (Rp)</th>
+                    <th className="py-2.5 pl-2 pr-3 text-center">Hapus</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {items.map((item, idx) => (
                     <tr key={idx} className="hover:bg-slate-50/70 transition">
-                      <td className="py-2.5 px-4">
+                      <td className="py-2.5 pl-3 pr-2">
                         <select
                           value={item.obat_id}
                           onChange={(e) => updateItem(idx, 'obat_id', e.target.value)}
-                          className="w-full text-xs h-9 px-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 font-semibold"
+                          className="w-full text-xs h-9 px-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 font-semibold"
                         >
                           {obatList.map((o) => (
                             <option key={o.id} value={o.id}>
@@ -605,41 +595,41 @@ export function FakturInputPage({ onBatchSaved }) {
                           ))}
                         </select>
                       </td>
-                      <td className="py-2.5 px-4">
+                      <td className="py-2.5 px-2">
                         <input
                           type="text"
                           value={item.nomor_batch}
                           onChange={(e) => updateItem(idx, 'nomor_batch', e.target.value)}
-                          className="w-full text-xs h-9 px-2.5 rounded-xl border border-slate-200 font-mono focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                          className="w-full text-xs h-9 px-2 rounded-xl border border-slate-200 font-mono focus:outline-none focus:ring-1 focus:ring-emerald-500"
                         />
                       </td>
-                      <td className="py-2.5 px-4">
+                      <td className="py-2.5 px-2">
                         <input
                           type="date"
                           value={item.tanggal_kedaluwarsa}
                           onChange={(e) => updateItem(idx, 'tanggal_kedaluwarsa', e.target.value)}
-                          className="w-full text-xs h-9 px-2.5 rounded-xl border border-slate-200 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                          className="w-full text-xs h-9 px-2 rounded-xl border border-slate-200 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500"
                         />
                       </td>
-                      <td className="py-2.5 px-4 w-28">
+                      <td className="py-2.5 px-2 w-24">
                         <input
                           type="number"
                           min="1"
                           value={item.jumlah}
                           onChange={(e) => updateItem(idx, 'jumlah', e.target.value)}
-                          className="w-full text-xs h-9 px-2.5 rounded-xl border border-slate-200 text-center font-bold focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                          className="w-full text-xs h-9 px-2 rounded-xl border border-slate-200 text-center font-bold focus:outline-none focus:ring-1 focus:ring-emerald-500"
                         />
                       </td>
-                      <td className="py-2.5 px-4 w-40">
+                      <td className="py-2.5 px-2 w-32">
                         <input
                           type="number"
                           step="500"
                           value={item.harga_beli_satuan}
                           onChange={(e) => updateItem(idx, 'harga_beli_satuan', e.target.value)}
-                          className="w-full text-xs h-9 px-2.5 rounded-xl border border-slate-200 text-right font-bold focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                          className="w-full text-xs h-9 px-2 rounded-xl border border-slate-200 text-right font-bold focus:outline-none focus:ring-1 focus:ring-emerald-500"
                         />
                       </td>
-                      <td className="py-2.5 px-4 text-center">
+                      <td className="py-2.5 pl-2 pr-3 text-center">
                         <button
                           type="button"
                           onClick={() => handleRemoveRow(idx)}
@@ -685,110 +675,13 @@ export function FakturInputPage({ onBatchSaved }) {
         )}
       </div>
 
-      {/* Modal Konfigurasi Token API Key AI */}
-      {showAiModal && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setShowAiModal(false)}
-        >
-          <div
-            className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                  <KeyRound className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Token AI Pembaca Dokumen</h3>
-                  <p className="text-[11px] text-slate-500">Opsional, tersimpan di browser Anda</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAiModal(false)}
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:bg-slate-100"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveAiToken} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Penyedia Layanan AI
-                </label>
-                <select
-                  value={aiConfig.provider}
-                  onChange={(e) =>
-                    setAiConfig({
-                      ...aiConfig,
-                      provider: e.target.value,
-                      model: e.target.value === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash',
-                    })
-                  }
-                  className="w-full text-xs h-10 px-3 rounded-xl border border-slate-200 bg-white font-semibold"
-                >
-                  <option value="gemini">Google Gemini (Disarankan untuk Vision)</option>
-                  <option value="openai">OpenAI GPT (gpt-4o / gpt-4o-mini)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Nama Model
-                </label>
-                <input
-                  type="text"
-                  value={aiConfig.model}
-                  onChange={(e) => setAiConfig({ ...aiConfig, model: e.target.value })}
-                  placeholder="gemini-2.5-flash"
-                  className="w-full text-xs h-10 px-3 rounded-xl border border-slate-200 font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  API Key / Token AI
-                </label>
-                <div className="relative">
-                  <input
-                    type={showApiKey ? 'text' : 'password'}
-                    value={aiConfig.apiKey}
-                    onChange={(e) => setAiConfig({ ...aiConfig, apiKey: e.target.value })}
-                    placeholder="Tempel API key Gemini atau OpenAI di sini..."
-                    className="w-full text-xs h-10 pl-3 pr-10 rounded-xl border border-slate-200 font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowApiKey(!showApiKey)}
-                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
-                  >
-                    {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Kosongkan token jika hanya ingin memakai parser CSV/Excel/Word lokal.
-                </p>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAiModal(false)}
-                  className="btn-outline h-10 px-4"
-                >
-                  Batal
-                </button>
-                <button type="submit" className="btn-primary h-10 px-4">
-                  Simpan Token
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <AiTokenModal
+        isOpen={showAiModal}
+        onClose={() => setShowAiModal(false)}
+        aiConfig={aiConfig}
+        onChangeConfig={setAiConfig}
+        onSubmit={handleSaveAiToken}
+      />
     </div>
   );
 }

@@ -219,3 +219,85 @@ test('integrasi layanan risiko dengan klien HTTP format fastapi: simpan skor, au
   assert.equal(hasilFallback.sumber, 'fallback');
   assert.equal(hasilFallback.status_risiko, 'belum_tersedia');
 });
+
+test('prediksiMassal mengirim chunk ke /predict-risk/batch, fallback otomatis ke /predict-risk saat 404, dan hangatkan melakukan retry', async () => {
+  const panggilan = [];
+  const fetchMassal = async (url, opt) => {
+    panggilan.push({ url, method: opt.method });
+    if (url.endsWith('/')) {
+      return panggilan.length === 1
+        ? { ok: false, status: 503, json: async () => ({}) }
+        : { ok: true, status: 200, json: async () => ({ status: 'ok' }) };
+    }
+    const body = JSON.parse(opt.body);
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        model_used: 'XGBoost',
+        total: body.items.length,
+        results: body.items.map((it, idx) => ({
+          batch_id: it.batch_id,
+          risk_probability: idx === 0 ? 0.85 : 0.12,
+          risk_level: idx === 0 ? 'KRITIS' : 'AMAN',
+        })),
+      }),
+    };
+  };
+
+  const klien = buatKlienHttp({
+    baseUrl: 'http://ai.batch',
+    ukuranChunkBatch: 2,
+    fetchFn: fetchMassal,
+  });
+
+  const hangat = await klien.hangatkan({ percobaan: 3, jedaMs: 1 });
+  assert.equal(hangat, true);
+
+  const hasil = await klien.prediksiMassal([
+    { fitur, batch: { ...batch, id: 'B00001' } },
+    { fitur, batch: { ...batch, id: 'B00002' } },
+    { fitur, batch: { ...batch, id: 'B00003' } },
+  ]);
+  assert.equal(hasil.length, 3);
+  assert.equal(hasil[0].ok, true);
+  assert.equal(hasil[0].respons.skor_risiko, 0.85);
+  assert.equal(hasil[0].respons.kategori_risiko, 'tinggi');
+  assert.equal(hasil[1].respons.kategori_risiko, 'rendah');
+  assert.equal(hasil[2].respons.skor_risiko, 0.85);
+  assert.equal(panggilan.filter((p) => p.url.endsWith('/predict-risk/batch')).length, 2);
+
+  // Uji fallback otomatis ke /predict-risk satuan saat /batch membalas 404
+  const panggilanFallback = [];
+  const klienLama = buatKlienHttp({
+    baseUrl: 'http://ai.lama',
+    fetchFn: async (url) => {
+      panggilanFallback.push(url);
+      if (url.endsWith('/predict-risk/batch')) {
+        return { ok: false, status: 404, json: async () => ({ detail: 'Not Found' }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ risk_probability: 0.55, risk_level: 'WASPADA' }) };
+    },
+  });
+  const hasilFb = await klienLama.prediksiMassal([
+    { fitur, batch: { ...batch, id: 'B00001' } },
+    { fitur, batch: { ...batch, id: 'B00002' } },
+  ]);
+  assert.equal(hasilFb.every((x) => x.ok && x.respons.kategori_risiko === 'sedang'), true);
+  assert.equal(panggilanFallback.filter((u) => u.endsWith('/predict-risk/batch')).length, 1);
+  assert.equal(panggilanFallback.filter((u) => u.endsWith('/predict-risk')).length, 2);
+
+  // Uji klien HTTP simulasi meneruskan payload langsung + X-Internal-Secret
+  let simulasiHeader;
+  const klienSim = buatKlienHttp({
+    baseUrl: 'http://ai.sim',
+    rahasia: 'rahasia-sim',
+    fetchFn: async (_url, opt) => {
+      simulasiHeader = opt.headers['X-Internal-Secret'];
+      return { ok: true, status: 200, json: async () => ({ model_used: 'Random Forest', risk_probability: 0.77, risk_percentage: 77, risk_level: 'KRITIS' }) };
+    },
+  });
+  const sim = await klienSim.simulasi({ qty_masuk: 50, harga: 10000, umur_exp_hari_saat_masuk: 120, aturan_retur_bulan: 3, rata_rata_penjualan_harian: 0.2, boleh_retur: true, perlu_resep: false, kategori: 'Umum', satuan: 'strip' });
+  assert.equal(simulasiHeader, 'rahasia-sim');
+  assert.equal(sim.risk_level, 'KRITIS');
+});

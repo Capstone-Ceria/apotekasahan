@@ -57,12 +57,6 @@ function perkayaBatch(row, pengaturan, konfigurasi) {
   };
 }
 
-function berisiko(b, konfigurasi) {
-  if (!b.aktif) return false;
-  if (b.status_risiko === risiko.STATUS_RISIKO.TINGGI) return true;
-  return konfigurasi.dashboard.berisikoJikaLewatBatas && b.status_retur === retur.STATUS_RETUR.LEWAT;
-}
-
 const KOLOM_URUT = new Set(['tanggal_kedaluwarsa', 'batas_retur', 'skor_risiko', 'jumlah_saat_ini', 'nilai_total', 'nomor_batch']);
 
 /**
@@ -138,58 +132,4 @@ function tabelInventori(batches, filter = {}) {
   return { data: data.map(bersihkan), meta, agregasi: agg };
 }
 
-/**
- * Ringkasan dashboard (docs/03 §7.1). Memakai perkayaBatch + agregasi yang sama
- * dengan tabel inventori, jadi total_nilai_persediaan == agregasi.total_nilai tabel tanpa filter.
- */
-function ringkasanDashboard(batches, pengingat, pengaturan, konfigurasi) {
-  const aktif = batches.filter((b) => b.aktif);
-  const total = agregasi(aktif);
-  const bahaya = aktif.filter((b) => berisiko(b, konfigurasi));
-  const totalBahaya = agregasi(bahaya);
-
-  const perDistributor = new Map();
-  for (const b of bahaya) {
-    const k = b.distributor.id;
-    if (!perDistributor.has(k)) {
-      perDistributor.set(k, {
-        distributor_id: k,
-        nama_distributor: b.distributor.nama,
-        aturan_retur_bulan: b.distributor.aturan_retur_bulan,
-        jumlah_batch_berisiko: 0,
-        _sen: 0,
-      });
-    }
-    const d = perDistributor.get(k);
-    d.jumlah_batch_berisiko += 1;
-    d._sen += b._nilaiSen;
-  }
-  const distributor = [...perDistributor.values()]
-    .sort((a, b) => b._sen - a._sen || b.jumlah_batch_berisiko - a.jumlah_batch_berisiko)
-    .slice(0, konfigurasi.dashboard.topDistributor)
-    .map(({ _sen, ...d }) => ({ ...d, nilai_berisiko: uang.dariSen(_sen) }));
-
-  const tindakan = pengingat.daftar.mendesak_retur.slice(0, konfigurasi.dashboard.maksTindakanSegera).map((i) => ({
-    batch_id: i.batch_id,
-    nama_obat: i.nama_obat,
-    nomor_batch: i.nomor_batch,
-    distributor: i.distributor,
-    nilai_stok: i.nilai_stok,
-    hari_tersisa_retur: i.sisa_hari_retur,
-    status: i.status_retur,
-  }));
-
-  return {
-    tanggal_acuan: pengaturan.tanggal_acuan,
-    total_nilai_persediaan: total.total_nilai,
-    total_batch_aktif: total.total_batch,
-    jumlah_batch_berisiko_tinggi: totalBahaya.total_batch,
-    total_nilai_berisiko_hangus: totalBahaya.total_nilai,
-    persentase_nilai_berisiko: total._sen > 0 ? Number(((totalBahaya._sen / total._sen) * 100).toFixed(2)) : 0,
-    distributor_berisiko_terbanyak: distributor,
-    tindakan_segera: tindakan,
-    ringkasan_pengingat: pengingat.ringkasan,
-  };
-}
-
-module.exports = { perkayaBatch, berisiko, saringBatch, agregasi, tabelInventori, ringkasanDashboard, bersihkan };
+module.exports = { perkayaBatch, saringBatch, agregasi, tabelInventori, bersihkan };

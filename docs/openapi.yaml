@@ -121,28 +121,34 @@ paths:
               schema:
                 $ref: "#/components/schemas/StandarGalatResponse"
 
-  /dashboard/ringkasan:
+  /dashboard/analitik:
     get:
       tags:
         - "Dashboard & Telemetri"
-      summary: "Ringkasan Metrik Eksekutif & Telemetri AI"
-      description: "Menghitung total nilai persediaan, aset berisiko hangus, rasio kepatuhan FEFO, evaluasi model Random Forest Capstone Asah (AUC 0.91), dan peringkat ancaman 14 PBF. Wajib peran admin."
+      summary: "Analitik Persediaan & Penjualan Bulanan"
+      description: "Mengembalikan empat KPI bulanan (nilai persediaan aktif, jumlah & nilai batch berisiko, nilai stok kedaluwarsa, omzet penjualan), omzet per kategori, tren penjualan 12 bulan terakhir, dan distribusi status risiko seluruh batch. Wajib peran admin."
       parameters:
-        - name: tanggal_acuan
+        - name: bulan
           in: query
-          required: false
-          description: "Tanggal acuan tolok ukur simulasi (format YYYY-MM-DD)"
+          required: true
+          description: "Periode bulan laporan (format YYYY-MM)"
           schema:
             type: string
-            format: date
-            default: "2026-10-31"
+            pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+            example: "2026-10"
       responses:
         "200":
-          description: "Metrik dashboard berhasil dihitung"
+          description: "Analitik bulanan berhasil dimuat"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/DashboardRingkasanResponse"
+                $ref: "#/components/schemas/DashboardAnalitikResponse"
+        "400":
+          description: "Format parameter bulan tidak valid (wajib YYYY-MM)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandarGalatResponse"
         "401":
           description: "Token tidak valid"
           content:
@@ -151,26 +157,6 @@ paths:
                 $ref: "#/components/schemas/StandarGalatResponse"
         "403":
           description: "Ditolak: Hanya pengguna dengan peran admin yang berhak mengakses"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/StandarGalatResponse"
-
-  /dashboard/analisis-ds:
-    get:
-      tags:
-        - "Dashboard & Telemetri"
-      summary: "Temuan Kualitatif Analisis Data Science"
-      description: "Menyajikan wawasan strategis analitik dan rekomendasi optimasi stok dari model prediktif."
-      responses:
-        "200":
-          description: "Wawasan data science berhasil dimuat"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DashboardAnalisisDsResponse"
-        "401":
-          description: "Token tidak valid"
           content:
             application/json:
               schema:
@@ -612,6 +598,167 @@ paths:
                 type: string
                 example: "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Apotek Asahan Farma//SIMAAF Kalender 1.0//ID\n..."
 
+  /kalender/catatan:
+    get:
+      tags:
+        - "Kalender Tenggat"
+      summary: "Daftar Catatan Harian Kalender"
+      description: "Mengambil daftar pengingat/catatan harian operasional pada halaman Kalender lintas shift."
+      parameters:
+        - name: tanggal
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: bulan
+          in: query
+          required: false
+          schema:
+            type: string
+            example: "2026-11"
+        - name: tahun
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: kategori
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ["merah", "pbf", "opname"]
+      responses:
+        "200":
+          description: "Daftar catatan kalender berhasil dimuat"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sukses:
+                    type: boolean
+                    example: true
+                  pesan:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CatatanKalenderItem"
+    post:
+      tags:
+        - "Kalender Tenggat"
+      summary: "Tambah Catatan Harian Kalender"
+      description: "Menyimpan catatan harian baru pada tanggal tertentu (akses semua pengguna login)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tanggal, teks]
+              properties:
+                tanggal:
+                  type: string
+                  format: date
+                  example: "2026-11-15"
+                teks:
+                  type: string
+                  example: "Konfirmasi jadwal pickup retur PBF Enseval"
+                kategori:
+                  type: string
+                  enum: ["merah", "pbf", "opname"]
+                  default: "merah"
+                selesai:
+                  type: boolean
+                  default: false
+      responses:
+        "201":
+          description: "Catatan kalender berhasil ditambahkan"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sukses:
+                    type: boolean
+                    example: true
+                  pesan:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/CatatanKalenderItem"
+
+  /kalender/catatan/{id}:
+    patch:
+      tags:
+        - "Kalender Tenggat"
+      summary: "Perbarui Catatan Harian Kalender"
+      description: "Memperbarui status selesai, teks, tanggal, atau kategori catatan kalender."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tanggal:
+                  type: string
+                  format: date
+                teks:
+                  type: string
+                kategori:
+                  type: string
+                  enum: ["merah", "pbf", "opname"]
+                selesai:
+                  type: boolean
+      responses:
+        "200":
+          description: "Catatan kalender berhasil diperbarui"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sukses:
+                    type: boolean
+                    example: true
+                  pesan:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/CatatanKalenderItem"
+        "404":
+          description: "Catatan kalender tidak ditemukan"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandarGalatResponse"
+    delete:
+      tags:
+        - "Kalender Tenggat"
+      summary: "Hapus Catatan Harian Kalender"
+      description: "Menghapus catatan harian kalender berdasarkan ID."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: "Catatan kalender berhasil dihapus"
+        "404":
+          description: "Catatan kalender tidak ditemukan"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandarGalatResponse"
+
   /pengaturan:
     get:
       tags:
@@ -760,6 +907,131 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/ObatItem"
+    post:
+      tags:
+        - "Pengaturan & Master Data"
+      summary: "Tambah Master Obat Baru"
+      description: "Menambahkan sediaan obat baru ke tabel master obat dengan generasi obat_id dan kode_obat atomik."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nama_obat]
+              properties:
+                nama_obat:
+                  type: string
+                  example: "Cetirizine 10mg Tablet"
+                distributor_id:
+                  type: string
+                  example: "D01"
+                kategori:
+                  type: string
+                  default: "Umum"
+                satuan:
+                  type: string
+                  default: "strip"
+                harga_beli_ref:
+                  type: number
+                  nullable: true
+                perlu_resep:
+                  type: boolean
+                  default: false
+                stok_minimum:
+                  type: integer
+                  default: 10
+      responses:
+        "201":
+          description: "Master obat baru berhasil ditambahkan"
+
+  /pengaturan/akses-karyawan:
+    get:
+      tags:
+        - "Pengaturan & Master Data"
+      summary: "Ambil Matriks Hak Akses Menu Karyawan"
+      description: "Mengambil konfigurasi izin 10 sub-menu Pengaturan untuk peran karyawan (akses semua pengguna login)."
+      responses:
+        "200":
+          description: "Hak akses menu karyawan berhasil dimuat"
+    put:
+      tags:
+        - "Pengaturan & Master Data"
+      summary: "Perbarui Matriks Hak Akses Menu Karyawan"
+      description: "Menyimpan perubahan izin sub-menu Pengaturan untuk karyawan. Wajib peran admin."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                identitas:
+                  type: boolean
+                legalitas:
+                  type: boolean
+                dokumen:
+                  type: boolean
+                operasional:
+                  type: boolean
+                rekanan:
+                  type: boolean
+                kategori:
+                  type: boolean
+                preferensi:
+                  type: boolean
+                ai:
+                  type: boolean
+                cadangan:
+                  type: boolean
+                bantuan:
+                  type: boolean
+      responses:
+        "200":
+          description: "Hak akses menu karyawan berhasil diperbarui"
+        "403":
+          description: "Ditolak: hanya admin yang berhak mengubah matriks akses karyawan"
+
+  /risiko/simulasi:
+    post:
+      tags:
+        - "Dashboard & Telemetri"
+      summary: "Simulasi Prediksi Risiko Kedaluwarsa (Proxy FastAPI)"
+      description: "Meneruskan parameter batch simulasi ke layanan FastAPI (POST /predict-risk) dari sisi server dengan X-Internal-Secret, atau mengembalikan simulasi stub (mode_simulasi: true) saat PREDIKSI_MODE=stub."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [qty_masuk, harga, umur_exp_hari_saat_masuk, rata_rata_penjualan_harian, kategori, satuan]
+              properties:
+                qty_masuk:
+                  type: integer
+                harga:
+                  type: number
+                umur_exp_hari_saat_masuk:
+                  type: integer
+                aturan_retur_bulan:
+                  type: integer
+                  default: 3
+                rata_rata_penjualan_harian:
+                  type: number
+                boleh_retur:
+                  type: boolean
+                  default: true
+                perlu_resep:
+                  type: boolean
+                  default: false
+                kategori:
+                  type: string
+                satuan:
+                  type: string
+      responses:
+        "200":
+          description: "Simulasi risiko kedaluwarsa berhasil dihitung"
+        "503":
+          description: "Layanan prediksi AI tidak tersedia atau timeout"
 
   /pengaturan/profil-apotek:
     get:
@@ -961,28 +1233,7 @@ components:
           type: string
           example: "Optimal - Terverifikasi Capstone Asah 2026"
 
-    DistributorTerancamItem:
-      type: object
-      required:
-        - nama
-        - nilai
-        - batch_count
-      properties:
-        nama:
-          type: string
-          example: "PBF Enseval Putera Megatrading"
-        nilai:
-          type: number
-          format: double
-          example: 1092000.0
-        batch_count:
-          type: integer
-          example: 1
-        aturan_retur_bulan:
-          type: integer
-          example: 3
-
-    DashboardRingkasanResponse:
+    DashboardAnalitikResponse:
       type: object
       required:
         - sukses
@@ -994,88 +1245,111 @@ components:
           example: true
         pesan:
           type: string
-          example: "Ringkasan metrik dashboard berhasil dikalkulasi"
+          example: "Analitik bulanan berhasil dimuat"
         data:
           type: object
           required:
-            - tanggal_acuan
-            - total_nilai_persediaan
-            - total_batch_aktif
+            - bulan
+            - nilai_persediaan_aktif
             - jumlah_batch_berisiko
-            - total_nilai_berisiko
-            - persentase_berisiko
-            - kepatuhan_fefo_persen
-            - model_ai_telemetri
-            - distributor_terancam
+            - nilai_stok_berisiko
+            - nilai_stok_kedaluwarsa
+            - omzet_penjualan
+            - penjualan_per_kategori
+            - penjualan_12_bulan
+            - distribusi_status_risiko
           properties:
-            tanggal_acuan:
+            bulan:
               type: string
-              format: date
-              example: "2026-10-31"
-            total_nilai_persediaan:
+              example: "2026-10"
+            nilai_persediaan_aktif:
               type: number
-              format: double
-              example: 5614500.0
-            total_batch_aktif:
-              type: integer
-              example: 8
+              nullable: true
+              example: 185420000
             jumlah_batch_berisiko:
               type: integer
-              example: 4
-            total_nilai_berisiko:
+              example: 5
+            nilai_stok_berisiko:
               type: number
-              format: double
-              example: 2315000.0
-            persentase_berisiko:
+              nullable: true
+              example: 2850000
+            nilai_stok_kedaluwarsa:
               type: number
-              format: float
-              example: 41.2
-            kepatuhan_fefo_persen:
+              nullable: true
+              example: 825000
+            omzet_penjualan:
               type: number
-              format: float
-              example: 87.5
-            model_ai_telemetri:
-              $ref: "#/components/schemas/ModelAiTelemetri"
-            distributor_terancam:
+              nullable: true
+              example: 14250000
+            penjualan_per_kategori:
               type: array
               items:
-                $ref: "#/components/schemas/DistributorTerancamItem"
+                type: object
+                properties:
+                  kategori:
+                    type: string
+                    nullable: true
+                  total_penjualan:
+                    type: number
+                    nullable: true
+            penjualan_12_bulan:
+              type: array
+              items:
+                type: object
+                properties:
+                  bulan:
+                    type: string
+                  total_penjualan:
+                    type: number
+            distribusi_status_risiko:
+              type: array
+              items:
+                type: object
+                properties:
+                  status_risiko:
+                    type: string
+                  jumlah_batch:
+                    type: integer
+                  persentase:
+                    type: number
 
-    DashboardAnalisisDsResponse:
+    CatatanKalenderItem:
       type: object
       required:
-        - sukses
-        - pesan
-        - data
+        - id
+        - tanggal
+        - teks
+        - kategori
+        - selesai
       properties:
-        sukses:
-          type: boolean
-          example: true
-        pesan:
+        id:
+          type: integer
+          example: 1
+        tanggal:
           type: string
-          example: "Analisis kualitatif data science berhasil dimuat"
-        data:
-          type: object
-          required:
-            - temuan_ds
-            - rekomendasi_tindakan
-          properties:
-            temuan_ds:
-              type: array
-              items:
-                type: string
-              example:
-                - "Distributor dengan aturan retur singkat (1 bulan) menyumbang 62% obat yang gagal diretur."
-                - "Obat antibiotik dan sirup anak memerlukan pemantauan ketat menjelang pergantian bulan."
-                - "Semua estimasi risiko dihitung otomatis menggunakan model klasifikasi tim Asah 2026 (AUC 0.91)."
-            rekomendasi_tindakan:
-              type: array
-              items:
-                type: string
-              example:
-                - "Negosiasi perpanjangan klausul retur PBF Bina Farma dari 1 bulan menjadi minimal 3 bulan."
-                - "Prioritaskan penggunaan fitur OCR Faktur AI untuk percepatan entri dalam 24 jam barang diterima."
-                - "Lakukan bundling resep untuk sediaan slow-moving dengan skor risiko di atas 0.80."
+          format: date
+          example: "2026-11-15"
+        teks:
+          type: string
+          example: "Konfirmasi jadwal pickup retur PBF Enseval"
+        kategori:
+          type: string
+          enum: ["merah", "pbf", "opname"]
+        selesai:
+          type: boolean
+          example: false
+        user_id:
+          type: integer
+          nullable: true
+        petugas:
+          type: string
+          example: "Admin Apotek"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
 
     BatchItem:
       type: object

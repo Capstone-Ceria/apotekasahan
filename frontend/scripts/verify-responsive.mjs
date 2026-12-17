@@ -9,9 +9,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const distDir = path.resolve(__dirname, '..', 'dist');
 
-// Find available browser executable
-function findBrowser() {
-  const candidates = [
+function cariBrowser() {
+  const kandidat = [
     'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
     'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
@@ -19,16 +18,15 @@ function findBrowser() {
     process.env.CHROME_BIN,
   ].filter(Boolean);
 
-  for (const p of candidates) {
+  for (const p of kandidat) {
     if (fs.existsSync(p)) {
       return p;
     }
   }
-  throw new Error('No supported Chrome or Edge browser executable found.');
+  throw new Error('Browser Chrome atau Edge tidak ditemukan di sistem.');
 }
 
-// Minimal static file server for dist
-function startServer() {
+function jalankanServerStatis() {
   const mimeTypes = {
     '.html': 'text/html; charset=utf-8',
     '.js': 'application/javascript; charset=utf-8',
@@ -39,7 +37,7 @@ function startServer() {
   };
 
   const server = http.createServer((req, res) => {
-    let cleanUrl = req.url.split('?')[0];
+    const cleanUrl = req.url.split('?')[0];
     let filePath = path.join(distDir, cleanUrl);
 
     if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
@@ -57,9 +55,9 @@ function startServer() {
       const content = fs.readFileSync(filePath);
       res.writeHead(200, { 'Content-Type': contentType });
       res.end(content);
-    } catch (err) {
+    } catch {
       res.writeHead(500);
-      res.end('Error loading ' + filePath);
+      res.end('Gagal memuat ' + filePath);
     }
   });
 
@@ -71,8 +69,7 @@ function startServer() {
   });
 }
 
-// Simple CDP client over native WebSocket
-class CdpClient {
+class KlienCdp {
   constructor(wsUrl) {
     this.wsUrl = wsUrl;
     this.ws = null;
@@ -81,6 +78,11 @@ class CdpClient {
   }
 
   async connect() {
+    if (typeof globalThis.WebSocket === 'undefined') {
+      throw new Error(
+        'WebSocket belum tersedia di versi Node ini. Jalankan dengan Node 22+ atau tambahkan flag --experimental-websocket.'
+      );
+    }
     return new Promise((resolve, reject) => {
       this.ws = new WebSocket(this.wsUrl);
       this.ws.onopen = () => resolve();
@@ -88,12 +90,12 @@ class CdpClient {
       this.ws.onmessage = (event) => {
         const msg = JSON.parse(event.data);
         if (msg.id && this.callbacks.has(msg.id)) {
-          const { resolve, reject } = this.callbacks.get(msg.id);
+          const { resolve: ok, reject: fail } = this.callbacks.get(msg.id);
           this.callbacks.delete(msg.id);
           if (msg.error) {
-            reject(new Error(msg.error.message || 'CDP Error'));
+            fail(new Error(msg.error.message || 'Galat CDP'));
           } else {
-            resolve(msg.result);
+            ok(msg.result);
           }
         }
       };
@@ -119,7 +121,7 @@ class CdpClient {
         res.exceptionDetails.exception?.description ||
         res.exceptionDetails.text ||
         JSON.stringify(res.exceptionDetails);
-      throw new Error(`CDP Evaluate Exception: ${desc}`);
+      throw new Error(`Galat evaluasi CDP: ${desc}`);
     }
     return res.result?.value;
   }
@@ -131,11 +133,11 @@ class CdpClient {
   }
 }
 
-async function sleep(ms) {
+function jeda(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-async function navigateMobileBottomNav(cdp, pageId) {
+async function klikTabBawah(cdp, pageId) {
   await cdp.evaluate(`
     (() => {
       const btn = document.querySelector('[data-testid="bottom-nav-${pageId}"]');
@@ -144,22 +146,20 @@ async function navigateMobileBottomNav(cdp, pageId) {
   `);
 }
 
-async function run() {
-  console.log('================================================================');
-  console.log(' SIMAAF Automated Responsive & Viewport Verification (CDP) ');
-  console.log('================================================================\n');
+async function jalankan() {
+  console.log('Uji Tampilan Responsif SIMAAF (CDP)\n');
 
   if (!fs.existsSync(path.join(distDir, 'index.html'))) {
-    console.error('Error: dist/index.html not found. Please run "npm run build" first.');
+    console.error('dist/index.html belum ada. Jalankan "npm run build" terlebih dahulu.');
     process.exit(1);
   }
 
-  const browserPath = findBrowser();
-  console.log(`[1/5] Using browser executable: ${browserPath}`);
+  const browserPath = cariBrowser();
+  console.log(`[1/5] Browser: ${browserPath}`);
 
-  const { server, port } = await startServer();
+  const { server, port } = await jalankanServerStatis();
   const appUrl = `http://127.0.0.1:${port}/`;
-  console.log(`[2/5] Static app server running at: ${appUrl}`);
+  console.log(`[2/5] Server lokal aktif di ${appUrl}`);
 
   const tempUserDataDir = path.join(os.tmpdir(), `cdp-test-${Date.now()}`);
   fs.mkdirSync(tempUserDataDir, { recursive: true });
@@ -180,17 +180,16 @@ async function run() {
   );
 
   let cdpClient = null;
-  const results = [];
+  const hasil = [];
 
-  const recordResult = (name, passed, detail = '') => {
-    results.push({ name, passed, detail });
-    const mark = passed ? '✅ PASS' : '❌ FAIL';
-    console.log(`  ${mark} - ${name} ${detail ? `(${detail})` : ''}`);
+  const catat = (nama, lulus, detail = '') => {
+    hasil.push({ nama, lulus, detail });
+    const status = lulus ? '[LULUS]' : '[GAGAL]';
+    console.log(`  ${status} ${nama}${detail ? ` (${detail})` : ''}`);
   };
 
   try {
-    // Wait for CDP endpoint ready
-    console.log(`[3/5] Connecting to Chrome DevTools Protocol on port ${cdpPort}...`);
+    console.log(`[3/5] Menghubungkan ke Chrome DevTools port ${cdpPort}...`);
     let targets = null;
     for (let i = 0; i < 30; i++) {
       try {
@@ -200,30 +199,27 @@ async function run() {
           if (targets.length > 0) break;
         }
       } catch {
-        // wait
+        // tunggu endpoint CDP siap
       }
-      await sleep(300);
+      await jeda(300);
     }
 
     if (!targets || targets.length === 0) {
-      throw new Error('Failed to connect to CDP endpoint.');
+      throw new Error('Gagal terhubung ke endpoint CDP.');
     }
 
     const pageTarget = targets.find((t) => t.type === 'page') || targets[0];
-    cdpClient = new CdpClient(pageTarget.webSocketDebuggerUrl);
+    cdpClient = new KlienCdp(pageTarget.webSocketDebuggerUrl);
     await cdpClient.connect();
-    console.log('[4/5] Connected via WebSocket to page target successfully.\n');
+    console.log('[4/5] Terhubung ke target halaman.\n');
 
     await cdpClient.send('Page.enable');
     await cdpClient.send('Runtime.enable');
     await cdpClient.send('DOM.enable');
 
-    console.log('[5/5] Executing Viewport & Layout Test Matrix:\n');
+    console.log('[5/5] Menjalankan skenario viewport:\n');
 
-    // ===================================================================
-    // Viewport 1: Mobile (375 x 812)
-    // ===================================================================
-    console.log('--- Test Suite A: Mobile Viewport (375x812 - iPhone X/11/SE) ---');
+    console.log('--- Layar Ponsel (375x812) ---');
     await cdpClient.send('Emulation.setDeviceMetricsOverride', {
       width: 375,
       height: 812,
@@ -232,16 +228,14 @@ async function run() {
     });
 
     await cdpClient.send('Page.navigate', { url: appUrl });
-    await sleep(1500);
+    await jeda(1500);
 
-    // Wait until application shell is mounted
     for (let i = 0; i < 20; i++) {
       const isMounted = await cdpClient.evaluate(`document.querySelector('header h1') !== null`);
       if (isMounted) break;
-      await sleep(200);
+      await jeda(200);
     }
 
-    // Test A1: Zero horizontal scroll on initial load (Dashboard)
     const overflowCheck = await cdpClient.evaluate(`
       (() => {
         const doc = document.documentElement;
@@ -262,13 +256,12 @@ async function run() {
         };
       })()
     `);
-    recordResult(
-      'Mobile Horizontal Overflow (Dashboard)',
+    catat(
+      'Tidak ada scroll horizontal di ponsel (Dashboard)',
       !overflowCheck.overflow,
       `scrollWidth: ${overflowCheck.docScroll}px vs clientWidth: ${overflowCheck.winWidth}px`
     );
 
-    // Test A2: Hamburger-free Mobile Header & BottomNav Touch Targets (>= 44x44px)
     const mobileNavInfo = await cdpClient.evaluate(`
       (() => {
         const hamburger = document.querySelector('[data-testid="mobile-hamburger"]') || document.querySelector('button[aria-label="Buka menu navigasi"]');
@@ -287,17 +280,16 @@ async function run() {
         };
       })()
     `);
-    recordResult(
-      'Mobile Hamburger Removed & BottomNav Touch Targets (>= 44x44px)',
+    catat(
+      'Navigasi bawah ponsel & target sentuh >= 44px',
       mobileNavInfo && mobileNavInfo.hamburgerRemoved && mobileNavInfo.allTouchOk,
-      mobileNavInfo ? `tabs: ${mobileNavInfo.tabCount}, sample: ${mobileNavInfo.sampleRect?.w}x${mobileNavInfo.sampleRect?.h}px` : 'Not found'
+      mobileNavInfo ? `tab: ${mobileNavInfo.tabCount}, contoh: ${mobileNavInfo.sampleRect?.w}x${mobileNavInfo.sampleRect?.h}px` : 'Tidak ditemukan'
     );
 
-    // Test A3: Header Role Toggle touch target (>= 44px height)
     const roleBtnInfo = await cdpClient.evaluate(`
       (() => {
         const btns = Array.from(document.querySelectorAll('header button'));
-        const roleBtn = btns.find(b => b.textContent.includes('Mode:') || b.textContent.includes('Anni') || b.textContent.includes('Karyawan'));
+        const roleBtn = btns.find(b => b.textContent.includes('Mode:') || b.textContent.includes('Pemilik') || b.textContent.includes('Karyawan'));
         if (!roleBtn) return null;
         const rect = roleBtn.getBoundingClientRect();
         return {
@@ -306,18 +298,17 @@ async function run() {
         };
       })()
     `);
-    recordResult(
-      'Mobile Header Role Toggle Touch Target (>= 44px height)',
+    catat(
+      'Tombol ganti peran di header >= 44px',
       roleBtnInfo && roleBtnInfo.height >= 44,
-      roleBtnInfo ? `Height: ${roleBtnInfo.height}px, Width: ${roleBtnInfo.width}px` : 'Not found'
+      roleBtnInfo ? `tinggi: ${roleBtnInfo.height}px, lebar: ${roleBtnInfo.width}px` : 'Tidak ditemukan'
     );
 
-    // Test A4: Navigation to "Pengingat & Retur" via BottomNav
-    await navigateMobileBottomNav(cdpClient, 'pengingat');
+    await klikTabBawah(cdpClient, 'pengingat');
 
     let pengingatNavState = { pageTitle: '' };
     for (let i = 0; i < 15; i++) {
-      await sleep(150);
+      await jeda(150);
       pengingatNavState = await cdpClient.evaluate(`
         (() => {
           const h1 = document.querySelector('[data-testid="page-title"]') || document.querySelector('header h1');
@@ -330,13 +321,12 @@ async function run() {
       }
     }
 
-    recordResult(
-      'BottomNav Navigation (Pengingat & Retur)',
+    catat(
+      'Navigasi ke Pengingat Retur lewat menu bawah',
       pengingatNavState.pageTitle.includes('Pengingat'),
-      `Page title: "${pengingatNavState.pageTitle}"`
+      `judul: "${pengingatNavState.pageTitle}"`
     );
 
-    // Test A5: Scrollable BAP Modal on Mobile
     for (let i = 0; i < 15; i++) {
       const hasBapBtn = await cdpClient.evaluate(`
         (() => {
@@ -345,7 +335,7 @@ async function run() {
         })()
       `);
       if (hasBapBtn) break;
-      await sleep(150);
+      await jeda(150);
     }
 
     await cdpClient.evaluate(`
@@ -356,18 +346,16 @@ async function run() {
         if (bapBtns.length > 0) bapBtns[0].click();
       })()
     `);
-    await sleep(300);
+    await jeda(300);
 
     const bapModalTest = await cdpClient.evaluate(`
       (() => {
         const modal = document.querySelector('[data-testid="bap-modal"]');
         if (!modal) {
-          return { success: false, reason: 'Modal not opened' };
+          return { success: false, reason: 'Modal tidak terbuka' };
         }
 
         const modalBox = modal.querySelector('div[class*="max-h"]') || modal.querySelector('.max-w-2xl');
-
-        // Close modal
         const closeBtn = document.querySelector('[data-testid="bap-modal-close"]') || modal.querySelector('button');
         if (closeBtn) closeBtn.click();
 
@@ -378,35 +366,28 @@ async function run() {
         };
       })()
     `);
-    recordResult(
-      'BAP Modal Dialog Responsiveness & Vertical Constraint',
+    catat(
+      'Dialog BAP responsif & bisa digulir vertikal',
       bapModalTest.success && bapModalTest.hasModal && bapModalTest.maxHeightConstrained,
-      'max-h-[90vh] with scrollable body'
+      'max-h-[90vh]'
     );
 
-    // Test A6: Navigate through remaining core pages via BottomNav & Beranda Quick Actions
-    const pagesToTest = [
-      { via: 'bottom-nav', id: 'faktur', name: 'Penerimaan Faktur' },
-      { via: 'bottom-nav', id: 'inventori', name: 'Persediaan Obat' },
-      { via: 'bottom-nav', id: 'penyesuaian', name: 'Penyesuaian Stok (Opname)' },
-      { via: 'quick-action', id: 'kalender', name: 'Kalender Tenggat PBF' },
-      { via: 'quick-action', id: 'pengaturan', name: 'Pengaturan Apotek' },
+    const daftarHalaman = [
+      { via: 'bottom-nav', id: 'faktur', name: 'Input Faktur' },
+      { via: 'bottom-nav', id: 'inventori', name: 'Stok & Batch' },
+      { via: 'bottom-nav', id: 'penyesuaian', name: 'Stok Opname' },
+      { via: 'quick-action', id: 'kalender', name: 'Kalender PBF' },
+      { via: 'quick-action', id: 'pengaturan', name: 'Pengaturan' },
     ];
 
-    for (const page of pagesToTest) {
+    for (const page of daftarHalaman) {
       if (page.via === 'quick-action') {
-        await navigateMobileBottomNav(cdpClient, 'dashboard');
-        await sleep(350);
-        await cdpClient.evaluate(`
-          (() => {
-            const btn = document.querySelector('[data-testid="quick-action-${page.id}"]');
-            if (btn) btn.click();
-          })()
-        `);
+        await cdpClient.send('Page.navigate', { url: `${baseUrl}/?page=${page.id}` });
+        await jeda(600);
       } else {
-        await navigateMobileBottomNav(cdpClient, page.id);
+        await klikTabBawah(cdpClient, page.id);
       }
-      await sleep(500);
+      await jeda(500);
 
       const check = await cdpClient.evaluate(`
         (() => {
@@ -426,29 +407,25 @@ async function run() {
           };
         })()
       `);
-      recordResult(
-        `Mobile Zero Horizontal Overflow (${page.name})`,
+      catat(
+        `Tidak ada scroll horizontal ponsel (${page.name})`,
         !check.overflow,
         `scrollWidth: ${check.docScroll}px vs clientWidth: ${check.winWidth}px`
       );
     }
 
-    // ===================================================================
-    // Viewport 2: Tablet (768 x 1024)
-    // ===================================================================
-    console.log('\n--- Test Suite B: Tablet Viewport (768x1024 - iPad Portrait) ---');
+    console.log('\n--- Layar Tablet (768x1024) ---');
     await cdpClient.send('Emulation.setDeviceMetricsOverride', {
       width: 768,
       height: 1024,
       deviceScaleFactor: 2,
       mobile: true,
     });
-    await sleep(500);
+    await jeda(500);
 
     const tabletCheck = await cdpClient.evaluate(`
       (() => {
         const doc = document.documentElement;
-        const body = document.body;
         const main = document.querySelector('main');
         const winWidth = window.innerWidth;
         const docScroll = doc.scrollWidth;
@@ -461,23 +438,20 @@ async function run() {
         };
       })()
     `);
-    recordResult(
-      'Tablet Zero Horizontal Overflow (768px)',
+    catat(
+      'Tidak ada scroll horizontal tablet (768px)',
       !tabletCheck.overflow,
       `scrollWidth: ${tabletCheck.docScroll}px vs clientWidth: ${tabletCheck.winWidth}px`
     );
 
-    // ===================================================================
-    // Viewport 3: Desktop (1280 x 800)
-    // ===================================================================
-    console.log('\n--- Test Suite C: Desktop Viewport (1280x800) ---');
+    console.log('\n--- Layar Desktop (1280x800) ---');
     await cdpClient.send('Emulation.setDeviceMetricsOverride', {
       width: 1280,
       height: 800,
       deviceScaleFactor: 1,
       mobile: false,
     });
-    await sleep(500);
+    await jeda(500);
 
     const desktopCheck = await cdpClient.evaluate(`
       (() => {
@@ -495,35 +469,28 @@ async function run() {
         };
       })()
     `);
-    recordResult(
-      'Desktop Zero Horizontal Overflow (1280px)',
+    catat(
+      'Tidak ada scroll horizontal desktop (1280px)',
       !desktopCheck.overflow,
       `scrollWidth: ${desktopCheck.docScroll}px vs clientWidth: ${desktopCheck.winWidth}px`
     );
-    recordResult(
-      'Desktop Navigation Shell Visibility Parity',
+    catat(
+      'Sidebar tampil & navigasi bawah tersembunyi di desktop',
       desktopCheck.sidebarVisible && desktopCheck.bottomNavHidden,
-      'Desktop sidebar visible, mobile bottom nav hidden'
+      'sidebar aktif, bottom nav nonaktif'
     );
 
-    // ===================================================================
-    // Summary Evaluation
-    // ===================================================================
-    console.log('\n================================================================');
-    const passedCount = results.filter((r) => r.passed).length;
-    const totalCount = results.length;
-    console.log(` RESULTS SUMMARY: ${passedCount}/${totalCount} tests passed`);
-    console.log('================================================================\n');
+    const lulusCount = hasil.filter((r) => r.lulus).length;
+    console.log(`\nRingkasan hasil: ${lulusCount}/${hasil.length} skenario lulus.`);
 
-    if (passedCount !== totalCount) {
-      console.error('Some responsive verification tests failed!');
+    if (lulusCount !== hasil.length) {
+      console.error('Sebagian pengujian responsif gagal.');
       process.exit(1);
-    } else {
-      console.log('All responsive verification tests passed successfully! 🎉');
-      process.exit(0);
     }
+    console.log('Semua pengujian responsif berhasil.');
+    process.exit(0);
   } catch (err) {
-    console.error('Fatal error during CDP verification:', err);
+    console.error('Terjadi galat saat menjalankan uji CDP:', err);
     process.exit(1);
   } finally {
     if (cdpClient) {
@@ -536,9 +503,9 @@ async function run() {
     try {
       fs.rmSync(tempUserDataDir, { recursive: true, force: true });
     } catch {
-      // ignore
+      // abaikan gagal hapus folder sementara
     }
   }
 }
 
-run();
+jalankan();

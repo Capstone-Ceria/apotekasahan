@@ -6,7 +6,6 @@ export function PharmacySceneArtwork() {
       aria-hidden="true"
       className="pointer-events-none relative w-full mt-auto z-0 lg:fixed lg:inset-x-0 lg:bottom-0 overflow-hidden"
     >
-      {/* Pemandangan Apotek Botani (Desktop & Tablet) */}
       <svg
         viewBox="0 0 1440 310"
         preserveAspectRatio="xMidYMax slice"
@@ -50,16 +49,13 @@ export function PharmacySceneArtwork() {
           </g>
         </g>
 
-        {/* Perbukitan sage-sky berlapis */}
         <path d="M0,210 Q260,164 540,196 T1080,186 T1440,202 L1440,310 L0,310 Z" fill="url(#horizonHillBack)" opacity="0.9" />
         <path d="M0,242 Q380,206 760,236 T1440,224 L1440,310 L0,310 Z" fill="#A4DBC1" opacity="0.78" />
 
-        {/* Trotoar apotek yang terang & bersih */}
         <rect x="0" y="248" width="1440" height="62" fill="#F9FCFA" />
         <rect x="0" y="248" width="1440" height="4" fill="#B7DEC9" />
         <line x1="20" y1="275" x2="1420" y2="275" stroke="#D5EDE0" strokeWidth="3" strokeDasharray="18 16" strokeLinecap="round" />
 
-        {/* Pohon botani kiri */}
         <g transform="translate(34, 150)">
           <rect x="28" y="54" width="10" height="46" rx="4" fill="#78350F" />
           <circle cx="33" cy="38" r="24" fill="#059669" />
@@ -78,12 +74,10 @@ export function PharmacySceneArtwork() {
           </g>
         </g>
 
-        {/* Bangunan Utama Apotek Asahan */}
         <g transform="translate(148, 134)">
           <ellipse cx="96" cy="116" rx="90" ry="6" fill="#065F46" opacity="0.14" />
           <rect x="14" y="28" width="166" height="86" rx="10" fill="#FFFDF9" stroke="#6EE7B7" strokeWidth="2.5" />
 
-          {/* Papan Nama Hijau Emerald */}
           <rect x="34" y="2" width="126" height="26" rx="8" fill="url(#emeraldSignGrad)" />
           <circle cx="51" cy="15" r="7.5" fill="#FFFFFF" />
           <path d="M51 11V19M47 15H55" stroke="#059669" strokeWidth="2.5" strokeLinecap="round" />
@@ -91,7 +85,6 @@ export function PharmacySceneArtwork() {
             APOTEK
           </text>
 
-          {/* Kanopi bergaris hijau emerald & putih mint */}
           <path d="M8 34 C8 28 12 26 18 26 H178 C184 26 188 28 188 34 L194 48 H2 Z" fill="url(#awningGreenGrad)" />
           <rect x="24" y="26" width="20" height="22" fill="#ECFDF5" opacity="0.95" />
           <rect x="66" y="26" width="20" height="22" fill="#ECFDF5" opacity="0.95" />
@@ -107,12 +100,10 @@ export function PharmacySceneArtwork() {
           <circle cx="160" cy="48" r="10.5" fill="#FFFFFF" />
           <circle cx="182" cy="48" r="10.5" fill="#059669" />
 
-          {/* Pintu kaca apotek bernuansa biru langit cerah */}
           <rect x="24" y="64" width="36" height="50" rx="6" fill="url(#skyGlassGrad)" stroke="#38BDF8" strokeWidth="2" />
           <line x1="30" y1="74" x2="39" y2="68" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" opacity="0.85" />
           <line x1="54" y1="86" x2="54" y2="95" stroke="#047857" strokeWidth="2.5" strokeLinecap="round" />
 
-          {/* Loket & Apoteker ramah + botol rak */}
           <rect x="74" y="62" width="92" height="40" rx="8" fill="#F0F9FF" stroke="#38BDF8" strokeWidth="1.8" />
           <rect x="82" y="70" width="8" height="12" rx="2" fill="#0EA5E9" opacity="0.65" />
           <rect x="92" y="73" width="6" height="9" rx="1.5" fill="#F59E0B" opacity="0.75" />
@@ -125,13 +116,11 @@ export function PharmacySceneArtwork() {
           <line x1="122" y1="93" x2="122" y2="101" stroke="#059669" strokeWidth="2" strokeLinecap="round" />
           <rect x="70" y="98" width="100" height="8" rx="3" fill="#059669" />
 
-          {/* Pot tanaman obat terakota */}
           <rect x="166" y="101" width="12" height="12" rx="3" fill="#D97706" />
           <circle cx="172" cy="96" r="5.5" fill="#10B981" />
           <circle cx="168" cy="93" r="3.5" fill="#34D399" />
         </g>
 
-        {/* Pelanggan apotek */}
         <g transform="translate(344, 198)">
           <g className="animate-apotek-bob">
             <g transform="translate(-4, -22)">
@@ -171,7 +160,6 @@ export function PharmacySceneArtwork() {
           <rect x="16" y="42" width="4" height="11" rx="2" fill="#334155" />
         </g>
 
-        {/* Kurir obat PBF + kucing */}
         <g transform="translate(520, 202)">
           <g className="animate-apotek-stroll">
             <circle cx="16" cy="10" r="8" fill="#FDBA74" />
@@ -196,7 +184,6 @@ export function PharmacySceneArtwork() {
           </g>
         </g>
 
-        {/* Pepohonan kanan menyeimbangkan latar desktop */}
         <g transform="translate(740, 178)">
           <rect x="18" y="38" width="8" height="34" rx="3" fill="#78350F" />
           <circle cx="22" cy="28" r="18" fill="#059669" />
@@ -223,7 +210,6 @@ export function PharmacySceneArtwork() {
         </g>
       </svg>
 
-      {/* Pemandangan Apotek Botani (Mobile) */}
       <svg
         viewBox="0 0 430 148"
         preserveAspectRatio="xMidYMax slice"

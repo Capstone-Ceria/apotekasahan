@@ -43,7 +43,6 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Sleek scrollbar */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -133,4 +132,71 @@
 
 .animate-cloud-float {
   animation: cloudFloat 8s ease-in-out infinite;
+}
+
+@keyframes qaFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2.4px); }
+}
+
+@keyframes qaArrowDrop {
+  0%, 100% { transform: translateY(-1.5px); }
+  55% { transform: translateY(2.2px); }
+  75% { transform: translateY(0.4px); }
+}
+
+@keyframes qaWiggle {
+  0%, 62%, 100% { transform: rotate(0deg) scale(1); }
+  70% { transform: rotate(-9deg) scale(1.06); }
+  78% { transform: rotate(9deg) scale(1.06); }
+  86% { transform: rotate(-5deg) scale(1.03); }
+  93% { transform: rotate(4deg) scale(1.02); }
+}
+
+@keyframes qaSparkle {
+  0%, 100% { transform: scale(0.78); opacity: 0.45; }
+  50% { transform: scale(1.18); opacity: 1; }
+}
+
+@keyframes qaGearSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-qa-float {
+  animation: qaFloat 2.8s ease-in-out infinite;
+}
+
+.animate-qa-arrow-drop {
+  animation: qaArrowDrop 2.2s ease-in-out infinite;
+}
+
+.animate-qa-wiggle {
+  animation: qaWiggle 3.6s ease-in-out infinite;
+}
+
+.animate-qa-sparkle {
+  animation: qaSparkle 2.4s ease-in-out infinite;
+}
+
+.animate-qa-gear-cw {
+  animation: qaGearSpin 14s linear infinite;
+}
+
+.animate-qa-gear-ccw {
+  animation: qaGearSpin 9s linear infinite reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-apotek-bob,
+  .animate-apotek-stroll,
+  .animate-cloud-float,
+  .animate-qa-float,
+  .animate-qa-arrow-drop,
+  .animate-qa-wiggle,
+  .animate-qa-sparkle,
+  .animate-qa-gear-cw,
+  .animate-qa-gear-ccw {
+    animation: none !important;
+  }
 }

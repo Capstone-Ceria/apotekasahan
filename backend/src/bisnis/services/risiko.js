@@ -2,6 +2,13 @@
 
 const risiko = require('../domain/risiko');
 const retur = require('../domain/retur');
+const { GalatBisnis } = require('../lib/galat');
+
+const KETERANGAN_TANPA_EXP = 'Tanpa tanggal kedaluwarsa';
+
+function tanpaTanggalKedaluwarsa(batch) {
+  return !batch || batch.tanggal_kedaluwarsa === null || batch.tanggal_kedaluwarsa === undefined || String(batch.tanggal_kedaluwarsa).trim() === '';
+}
 
 /**
  * Pemanggilan layanan prediksi + fallback.
@@ -22,60 +29,173 @@ function buatLayananRisiko(ctx) {
     }
   }
 
+  async function simpanHasilBatch(batchId, hasil) {
+    try {
+      await repo.perbaruiBatch(batchId, {
+        skor_risiko: hasil.skor_risiko,
+        status_risiko: hasil.status_risiko,
+        keterangan: hasil.keterangan,
+      });
+    } catch (e) {
+      logger.error(`[risiko] gagal menyimpan skor batch ${batchId}: ${e.message}`);
+    }
+  }
+
+  async function tanganiTanpaExp(batch) {
+    const hasil = {
+      skor_risiko: null,
+      status_risiko: risiko.STATUS_RISIKO.BELUM,
+      keterangan: KETERANGAN_TANPA_EXP,
+      sumber: 'dilewati_tanpa_exp',
+    };
+    const sudahSesuai =
+      (batch.skor_risiko === null || batch.skor_risiko === undefined) &&
+      batch.status_risiko === risiko.STATUS_RISIKO.BELUM &&
+      batch.keterangan === KETERANGAN_TANPA_EXP;
+    if (!sudahSesuai) {
+      await simpanHasilBatch(batch.id, hasil);
+    }
+    return hasil;
+  }
+
+  async function prosesRespons(batch, fitur, hasilPrediksi, kebijakanGagal) {
+    let hasil;
+    if (hasilPrediksi.ok) {
+      try {
+        const { skor_risiko, status_risiko } = risiko.bacaResponsPrediksi(hasilPrediksi.respons, konfigurasi);
+        hasil = { skor_risiko, status_risiko, keterangan: null, sumber: prediksi.nama || 'prediksi' };
+        await catatInferensi({
+          batch_id: batch.id,
+          skor_risiko,
+          status: 'sukses',
+          input_features: fitur,
+          response_raw: hasilPrediksi.respons,
+        });
+      } catch (e) {
+        hasilPrediksi = { ok: false, error: e };
+      }
+    }
+
+    if (!hasilPrediksi.ok) {
+      const e = hasilPrediksi.error;
+      const status = e && e.jenis === 'timeout' ? 'timeout' : 'gagal';
+      logger.warn(`[risiko] prediksi batch ${batch.id} ${status}: ${e && e.message}`);
+      await catatInferensi({
+        batch_id: batch.id,
+        skor_risiko: null,
+        status,
+        input_features: fitur,
+        response_raw: (e && e.respons) || { error: e && e.message },
+      });
+      if (kebijakanGagal === 'pertahankan' && batch.skor_risiko !== null && batch.skor_risiko !== undefined) {
+        return {
+          skor_risiko: Number(batch.skor_risiko),
+          status_risiko: batch.status_risiko,
+          keterangan: batch.keterangan ?? null,
+          sumber: 'skor_lama',
+        };
+      }
+      hasil = {
+        skor_risiko: null,
+        status_risiko: risiko.STATUS_RISIKO.BELUM,
+        keterangan: risiko.KETERANGAN_BELUM,
+        sumber: 'fallback',
+      };
+    }
+
+    await simpanHasilBatch(batch.id, hasil);
+    return hasil;
+  }
+
   /**
    * Hitung skor satu batch (baris gabungan dari repo) dan simpan hasilnya.
    * Mengembalikan { skor_risiko, status_risiko, keterangan, sumber }.
    */
   async function hitungDanSimpan(batch, pengaturan, { saatGagal } = {}) {
+    if (tanpaTanggalKedaluwarsa(batch)) {
+      return tanganiTanpaExp(batch);
+    }
+
     const fitur = risiko.bangunFiturModel(batch, {
       tanggalAcuan: pengaturan.tanggal_acuan,
       aturanReturBulan: retur.bulanAturan(batch.aturan_retur_bulan, konfigurasi),
     });
     const kebijakanGagal = saatGagal || konfigurasi.risiko.saatGagal;
 
-    let hasil;
     try {
       const respons = await prediksi.prediksi(fitur, batch);
-      const { skor_risiko, status_risiko } = risiko.bacaResponsPrediksi(respons, konfigurasi);
-      hasil = { skor_risiko, status_risiko, keterangan: null, sumber: prediksi.nama || 'prediksi' };
-      await catatInferensi({ batch_id: batch.id, skor_risiko, status: 'sukses', input_features: fitur, response_raw: respons });
+      return await prosesRespons(batch, fitur, { ok: true, respons }, kebijakanGagal);
     } catch (e) {
-      const status = e && e.jenis === 'timeout' ? 'timeout' : 'gagal';
-      logger.warn(`[risiko] prediksi batch ${batch.id} ${status}: ${e && e.message}`);
-      await catatInferensi({ batch_id: batch.id, skor_risiko: null, status, input_features: fitur, response_raw: (e && e.respons) || { error: e && e.message } });
-      if (kebijakanGagal === 'pertahankan' && batch.skor_risiko !== null && batch.skor_risiko !== undefined) {
-        return { skor_risiko: Number(batch.skor_risiko), status_risiko: batch.status_risiko, keterangan: batch.keterangan ?? null, sumber: 'skor_lama' };
-      }
-      hasil = { skor_risiko: null, status_risiko: risiko.STATUS_RISIKO.BELUM, keterangan: risiko.KETERANGAN_BELUM, sumber: 'fallback' };
+      return await prosesRespons(batch, fitur, { ok: false, error: e }, kebijakanGagal);
     }
-
-    try {
-      await repo.perbaruiBatch(batch.id, {
-        skor_risiko: hasil.skor_risiko,
-        status_risiko: hasil.status_risiko,
-        keterangan: hasil.keterangan,
-      });
-    } catch (e) {
-      logger.error(`[risiko] gagal menyimpan skor batch ${batch.id}: ${e.message}`);
-    }
-    return hasil;
   }
 
-  /** Hitung ulang skor beberapa batch dengan batas paralel. */
-  async function hitungUlang({ ids, hanyaBelumTersedia = false, saatGagal } = {}) {
+  /** Hitung ulang skor beberapa batch aktif (memakai batch endpoint bila tersedia). */
+  async function hitungUlang({ ids, hanyaBelumTersedia = false, saatGagal, hangatkan = false } = {}) {
     const pengaturan = await ctx.pengaturan.ambil();
     let batches = await repo.daftarBatch({ ids, hanya_aktif: true });
     if (hanyaBelumTersedia) {
       batches = batches.filter((b) => b.skor_risiko === null || b.skor_risiko === undefined || b.status_risiko === risiko.STATUS_RISIKO.BELUM);
     }
-    const ringkas = { diproses: 0, sukses: 0, fallback: 0 };
-    const antre = [...batches];
+
+    const ringkas = { diproses: 0, sukses: 0, fallback: 0, dilewati_tanpa_exp: 0 };
+    if (!batches.length) return ringkas;
+
+    const tanpaExp = [];
+    const layak = [];
+    for (const b of batches) {
+      if (tanpaTanggalKedaluwarsa(b)) tanpaExp.push(b);
+      else layak.push(b);
+    }
+
+    for (const b of tanpaExp) {
+      await tanganiTanpaExp(b);
+      ringkas.diproses += 1;
+      ringkas.dilewati_tanpa_exp += 1;
+    }
+
+    if (!layak.length) return ringkas;
+
+    if (hangatkan && typeof prediksi.hangatkan === 'function') {
+      const siap = await prediksi.hangatkan();
+      if (!siap) {
+        logger.warn('[risiko] warm-up layanan prediksi tidak merespons, tetap mencoba inferensi');
+      }
+    }
+
+    const kebijakanGagal = saatGagal || konfigurasi.risiko.saatGagal;
+
+    if (typeof prediksi.prediksiMassal === 'function' && layak.length > 1) {
+      const pasangan = layak.map((batch) => ({
+        batch,
+        fitur: risiko.bangunFiturModel(batch, {
+          tanggalAcuan: pengaturan.tanggal_acuan,
+          aturanReturBulan: retur.bulanAturan(batch.aturan_retur_bulan, konfigurasi),
+        }),
+      }));
+      const hasilMassal = await prediksi.prediksiMassal(pasangan);
+      const antre = pasangan.map((item, idx) => ({ ...item, hasilPrediksi: hasilMassal[idx] || { ok: false, error: new Error('Respons prediksi kosong') } }));
+      const pekerja = Array.from({ length: Math.min(konfigurasi.risiko.paralelMaks, antre.length) }, async () => {
+        while (antre.length) {
+          const { batch, fitur, hasilPrediksi } = antre.shift();
+          const h = await prosesRespons(batch, fitur, hasilPrediksi, kebijakanGagal);
+          ringkas.diproses += 1;
+          if (h.sumber === 'fallback' || h.sumber === 'skor_lama') ringkas.fallback += 1;
+          else ringkas.sukses += 1;
+        }
+      });
+      await Promise.all(pekerja);
+      return ringkas;
+    }
+
+    const antre = [...layak];
     const pekerja = Array.from({ length: Math.min(konfigurasi.risiko.paralelMaks, antre.length) }, async () => {
       while (antre.length) {
         const b = antre.shift();
         const h = await hitungDanSimpan(b, pengaturan, { saatGagal });
         ringkas.diproses += 1;
         if (h.sumber === 'fallback' || h.sumber === 'skor_lama') ringkas.fallback += 1;
+        else if (h.sumber === 'dilewati_tanpa_exp') ringkas.dilewati_tanpa_exp += 1;
         else ringkas.sukses += 1;
       }
     });
@@ -101,6 +221,7 @@ function buatLayananRisiko(ctx) {
       const ringkas = await hitungUlang({
         hanyaBelumTersedia: hanyaBelumTersedia !== undefined ? hanyaBelumTersedia : Boolean(cfg.hanyaBelumTersedia),
         saatGagal: saatGagal || cfg.saatGagal || 'pertahankan',
+        hangatkan: true,
       });
       const selesaiMs = Date.now();
       const laporan = {
@@ -112,7 +233,9 @@ function buatLayananRisiko(ctx) {
         ...ringkas,
       };
       pembaruanMalamTerakhir = laporan;
-      logger.info(`[risiko:malam] selesai (${pemicu}): ${laporan.sukses}/${laporan.diproses} sukses, ${laporan.fallback} fallback (${laporan.durasi_ms} ms)`);
+      logger.info(
+        `[risiko:malam] selesai (${pemicu}): ${laporan.sukses}/${laporan.diproses} sukses, ${laporan.fallback} fallback, ${laporan.dilewati_tanpa_exp} tanpa ED (${laporan.durasi_ms} ms)`
+      );
       return laporan;
     } finally {
       pembaruanMalamAktif = false;
@@ -128,7 +251,18 @@ function buatLayananRisiko(ctx) {
     };
   }
 
-  return { hitungDanSimpan, hitungUlang, jalankanPembaruanMalam, statusPembaruanMalam };
+  async function simulasi(payload) {
+    if (!prediksi || typeof prediksi.simulasi !== 'function') {
+      throw new GalatBisnis(503, 'ERR_AI_TIDAK_TERSEDIA', 'Layanan simulasi prediksi risiko AI belum tersedia');
+    }
+    try {
+      return await prediksi.simulasi(payload);
+    } catch (e) {
+      throw new GalatBisnis(503, 'ERR_AI_TIDAK_TERSEDIA', (e && e.message) || 'Gagal terhubung ke layanan AI');
+    }
+  }
+
+  return { hitungDanSimpan, hitungUlang, jalankanPembaruanMalam, statusPembaruanMalam, simulasi };
 }
 
-module.exports = { buatLayananRisiko };
+module.exports = { buatLayananRisiko, KETERANGAN_TANPA_EXP };

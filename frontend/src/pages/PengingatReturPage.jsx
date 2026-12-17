@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { api, hitungSelisihHari } from '../services/api';
+import { api, USE_MOCK, hitungSelisihHari } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { StatusReturBadge, StatusRisikoBadge } from '../components/common/StatusBadge';
 import { exportToExcelCsv } from '../utils/fileTools';
@@ -28,9 +28,6 @@ import {
   Trash2,
 } from 'lucide-react';
 
-/**
- * Mengonversi nomor telepon lokal (08xx / 061-xxx) menjadi format tautan WhatsApp internasional.
- */
 function buildWhatsAppUrl(phone, text) {
   const digits = String(phone || '').replace(/\D/g, '');
   if (!digits) return null;
@@ -123,11 +120,9 @@ export function PengingatReturPage({
     return Array.from(set);
   }, [currentList]);
 
-  // Filter & Sorting data
   const filteredAndSortedList = useMemo(() => {
     let list = [...currentList];
 
-    // Filter pencarian
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       list = list.filter(
@@ -138,12 +133,10 @@ export function PengingatReturPage({
       );
     }
 
-    // Filter PBF
     if (filterPbf !== 'semua') {
       list = list.filter((b) => b.nama_distributor === filterPbf);
     }
 
-    // Sorting
     list.sort((a, b) => {
       if (sortBy === 'urgensi') {
         const daysA = a.sisa_hari_retur !== undefined ? a.sisa_hari_retur : a.sisa_hari_exp || 0;
@@ -165,7 +158,6 @@ export function PengingatReturPage({
     return list;
   }, [currentList, searchQuery, filterPbf, sortBy]);
 
-  // Bulk Selection Handlers
   const toggleSelectAll = () => {
     if (selectedBatchIds.length === filteredAndSortedList.length) {
       setSelectedBatchIds([]);
@@ -266,9 +258,11 @@ export function PengingatReturPage({
               <h2 className="text-sm sm:text-base font-bold text-slate-900">
                 Pengingat Retur &amp; Kedaluwarsa
               </h2>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
-                Data Simulasi
-              </span>
+              {USE_MOCK && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                  Data Simulasi
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500">
               Dihitung per acuan <strong className="text-slate-700">{data.tanggal_acuan}</strong>
@@ -451,7 +445,6 @@ export function PengingatReturPage({
             <option value="stok_asc">Stok Paling Sedikit</option>
           </select>
 
-          {/* View Mode Switcher hanya muncul di Tablet/Desktop agar mobile selalu memakai Kartu Rapi */}
           <div className="hidden md:flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 shrink-0">
             <button
               type="button"
@@ -524,10 +517,10 @@ export function PengingatReturPage({
       {viewMode === 'table' && (
         <div className="hidden md:block bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-[11.5px] border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200/80 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                  <th className="py-2.5 px-3 w-10 text-center">
+                  <th className="py-2.5 pl-3 pr-1.5 w-9 text-center">
                     <button
                       type="button"
                       onClick={toggleSelectAll}
@@ -542,13 +535,13 @@ export function PengingatReturPage({
                       )}
                     </button>
                   </th>
-                  <th className="py-2.5 px-3 font-extrabold">Nama Obat & No. Batch</th>
-                  <th className="py-2.5 px-3 font-extrabold">Distributor (PBF)</th>
-                  <th className="py-2.5 px-3 font-extrabold">Tenggat Retur & ED</th>
-                  <th className="py-2.5 px-3 font-extrabold text-right">Sisa Stok</th>
-                  <th className="py-2.5 px-3 font-extrabold text-right">Nilai Total</th>
-                  <th className="py-2.5 px-3 font-extrabold text-center">Tingkat Risiko</th>
-                  <th className="py-2.5 px-3 font-extrabold text-center">Aksi Cepat</th>
+                  <th className="py-2.5 px-2 font-extrabold">Obat &amp; Batch</th>
+                  <th className="py-2.5 px-2 font-extrabold hidden xl:table-cell">Distributor</th>
+                  <th className="py-2.5 px-2 font-extrabold">Tenggat &amp; ED</th>
+                  <th className="py-2.5 px-2 font-extrabold text-right">Stok</th>
+                  <th className="py-2.5 px-2 font-extrabold text-right">Nilai</th>
+                  <th className="py-2.5 px-2 font-extrabold text-center">Risiko</th>
+                  <th className="py-2.5 pl-1.5 pr-3 font-extrabold text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -577,7 +570,7 @@ export function PengingatReturPage({
                           isSelected ? 'bg-emerald-50/60' : ''
                         }`}
                       >
-                        <td className="py-2 px-3 text-center">
+                        <td className="py-2.5 pl-3 pr-1.5 text-center">
                           <button
                             type="button"
                             onClick={() => toggleSelectOne(item.id)}
@@ -591,30 +584,36 @@ export function PengingatReturPage({
                           </button>
                         </td>
 
-                        <td className="py-2.5 px-3">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-extrabold text-slate-900 truncate max-w-[200px] block">
-                              {item.nama_obat}
-                            </span>
-                            <span className="font-mono text-[10px] text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.2 rounded font-semibold shrink-0">
+                        <td className="py-2.5 px-2 max-w-[175px]">
+                          <p className="font-extrabold text-slate-900 leading-snug line-clamp-2 text-[11.5px]">
+                            {item.nama_obat}
+                          </p>
+                          <div className="flex items-center gap-1 flex-wrap mt-0.5">
+                            <span className="font-mono text-[10px] text-slate-600 bg-slate-100 border border-slate-200 px-1.5 rounded font-semibold shrink-0">
                               {item.nomor_batch}
                             </span>
                             {item.prioritas_jual && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
                                 Prioritas Jual
                               </span>
                             )}
                           </div>
-                        </td>
-
-                        <td className="py-2.5 px-3 text-slate-600 truncate max-w-[180px]">
-                          <span className="font-semibold text-slate-800 block truncate">
+                          <span
+                            className="xl:hidden text-[10.5px] text-slate-500 block truncate mt-0.5"
+                            title={item.nama_distributor}
+                          >
                             {item.nama_distributor || '-'}
                           </span>
                         </td>
 
-                        <td className="py-2.5 px-3">
-                          <div className="flex items-center gap-2">
+                        <td className="py-2.5 px-2 text-slate-600 truncate max-w-[130px] hidden xl:table-cell" title={item.nama_distributor}>
+                          <span className="font-semibold text-slate-800 block truncate text-[11px]">
+                            {item.nama_distributor || '-'}
+                          </span>
+                        </td>
+
+                        <td className="py-2.5 px-2 whitespace-nowrap">
+                          <div className="flex flex-col items-start gap-0.5">
                             {item.batas_retur ? (
                               <StatusReturBadge
                                 status={item.status_retur}
@@ -622,27 +621,27 @@ export function PengingatReturPage({
                                 batasRetur={item.batas_retur}
                               />
                             ) : (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
                                 <Clock className="w-3 h-3 text-amber-500" />
                                 {item.sisa_hari_exp <= 0 ? 'Sudah ED' : `${item.sisa_hari_exp} Hari Lagi`}
                               </span>
                             )}
-                            <span className="text-[11px] text-slate-400">
-                              (ED: {item.tanggal_kedaluwarsa})
+                            <span className="text-[10.5px] text-slate-500 tabular-nums">
+                              ED: {item.tanggal_kedaluwarsa}
                             </span>
                           </div>
                         </td>
 
-                        <td className="py-2.5 px-3 text-right">
-                          <span className="font-black text-slate-900 block text-xs">
+                        <td className="py-2.5 px-2 text-right whitespace-nowrap tabular-nums">
+                          <span className="font-black text-slate-900 block text-[11.5px]">
                             {item.jumlah_saat_ini}
                           </span>
-                          <span className="text-[10px] text-slate-400">unit di rak</span>
+                          <span className="text-[10px] text-slate-500">unit</span>
                         </td>
 
-                        <td className="py-2.5 px-3 text-right">
+                        <td className="py-2.5 px-2 text-right whitespace-nowrap tabular-nums">
                           <span
-                            className={`font-black text-xs block ${
+                            className={`font-black text-[11.5px] block ${
                               isOverdue ? 'text-rose-600' : 'text-slate-900'
                             }`}
                           >
@@ -650,10 +649,10 @@ export function PengingatReturPage({
                           </span>
                         </td>
 
-                        <td className="py-2.5 px-3 text-center">
+                        <td className="py-2.5 px-2 text-center whitespace-nowrap">
                           {item.status_retur === 'lewat_batas' ? (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">
-                              {isExpiredEd ? 'Perlu Dibuang' : 'Tindak Lanjut Jual'}
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">
+                              {isExpiredEd ? 'Perlu Dibuang' : 'Prioritas Jual'}
                             </span>
                           ) : (
                             <StatusRisikoBadge
@@ -663,8 +662,8 @@ export function PengingatReturPage({
                           )}
                         </td>
 
-                        <td className="py-2.5 px-3 text-center">
-                          <div className="flex items-center justify-center gap-1.5">
+                        <td className="py-2.5 pl-1.5 pr-3 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1">
                             {item.status_retur === 'lewat_batas' ? (
                               <button
                                 type="button"
@@ -675,7 +674,7 @@ export function PengingatReturPage({
                                     batch: item,
                                   })
                                 }
-                                className={`h-7 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 text-white transition cursor-pointer ${
+                                className={`h-7 px-2 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 text-white transition cursor-pointer ${
                                   isExpiredEd
                                     ? 'bg-rose-600 hover:bg-rose-700'
                                     : 'bg-amber-600 hover:bg-amber-700'
@@ -701,7 +700,7 @@ export function PengingatReturPage({
                                           batch: item,
                                         })
                                       }
-                                      className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition cursor-pointer"
+                                      className="h-7 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-bold transition cursor-pointer"
                                     >
                                       Retur
                                     </button>
@@ -723,7 +722,7 @@ export function PengingatReturPage({
                               onClick={() =>
                                 onNavigateToPenyesuaian && onNavigateToPenyesuaian(item)
                               }
-                              className="btn-outline h-7 px-2.5 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50"
+                              className="btn-outline h-7 px-2 text-[10.5px] font-bold text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50"
                               title="Lakukan Cek Fisik Rak & Stock Opname"
                             >
                               Cek Rak

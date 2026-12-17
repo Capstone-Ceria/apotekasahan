@@ -261,27 +261,23 @@ test('TC-INP-007 & validasi lain: tanggal lampau, jumlah 0, batch kosong', async
   );
 });
 
-// ---------------- Inventori & dashboard ----------------
+// ---------------- Inventori & analitik bulanan ----------------
 
-test('TC-DSH-001: total dashboard == total tabel inventori (tanpa filter), sampai sen', async () => {
+test('agregasi tabel inventori konsisten sampai sen dan tidak terpengaruh paginasi', async () => {
   const { bisnis } = siapkan();
   const tabel = await bisnis.laporan.tabelInventori({ limit: 1 });
-  const dash = await bisnis.laporan.ringkasanDashboard();
   // 20x1500.10 + 12x2000 + 8x18500 + 3x18500 + 50x0.10
   assert.equal(tabel.agregasi.total_nilai, 30002 + 24000 + 148000 + 55500 + 5);
-  assert.equal(dash.total_nilai_persediaan, tabel.agregasi.total_nilai);
-  assert.equal(dash.total_batch_aktif, tabel.meta.total_data);
+  assert.equal(tabel.meta.total_data, 5);
   assert.equal(tabel.data.length, 1); // paginasi tidak memengaruhi agregasi
 });
 
-test('dashboard: batch berisiko = risiko tinggi atau lewat batas, per distributor', async () => {
+test('dashboard analitik bulanan mengembalikan 12 bulan penjualan dan distribusi status risiko', async () => {
   const { bisnis } = siapkan();
-  const d = await bisnis.laporan.ringkasanDashboard();
-  assert.equal(d.jumlah_batch_berisiko_tinggi, 1); // batch B00002
-  assert.equal(d.total_nilai_berisiko_hangus, 24000);
-  assert.equal(d.distributor_berisiko_terbanyak[0].distributor_id, 'D01');
-  assert.equal(d.tindakan_segera[0].batch_id, 'B00001');
-  assert.equal(d.tindakan_segera[0].hari_tersisa_retur, 15);
+  const a = await bisnis.laporan.ringkasanAnalitikBulanan({ bulan: '2026-10' });
+  assert.equal(a.bulan, '2026-10');
+  assert.equal(a.penjualan_12_bulan.length, 12);
+  assert.ok(Array.isArray(a.distribusi_status_risiko) && a.distribusi_status_risiko.length > 0);
 });
 
 test('TC-DSH-002: filter distributor + risiko; filter "tinggi" tidak memunculkan batch lewat batas', async () => {

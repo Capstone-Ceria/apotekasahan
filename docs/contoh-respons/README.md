@@ -39,7 +39,7 @@ Dokumen ini mendokumentasikan contoh respons nyata (**sukses** dan **error**) da
 | **Struktur item batch (`GET /batches`)** | Bersarang: `obat: { id, kode_obat, nama_obat, kategori, satuan, stok_minimum }` & `distributor: { id, kode, nama, telepon, aturan_retur_bulan }`, ditambah `status_risiko_tampil`, `sisa_hari_*`, `sudah_kedaluwarsa`, `aktif`, `keterangan` | Bersarang (§4.1), tetapi tanpa `obat.kategori`, `distributor.kode/telepon`, `status_risiko_tampil`, `sisa_hari_*`, `sudah_kedaluwarsa`, `aktif`, `keterangan` | **Datar**: `obat_id`, `nama_obat`, `distributor_id`, `nama_distributor` di root item; `tanggal_acuan` di root respons (bukan di `meta`); tanpa paginasi `meta`. |
 | **Nilai `status_retur` & `status_risiko`** | `bisa_diretur`, `lewat_batas`, `tidak_bisa_diretur`, `sudah_diretur`, `dibuang`; memisahkan `status_risiko` (asli model) dan `status_risiko_tampil` (`tinggi` + `lewat_batas` → `sedang`, `[A-18]`) | §4.1 menyebut `belum_diretur`, tidak punya `tidak_bisa_diretur`/`dibuang`, tidak punya `status_risiko_tampil` | Memakai 5 status retur yang sama, tetapi menimpa langsung `status_risiko` menjadi `'sedang'` saat `lewat_batas` (tidak ada `status_risiko_tampil`). |
 | **`GET /pengingat`** | Semua berada di dalam `data`: `tanggal_acuan_sistem`, `total_pengingat`, `ringkasan` (5 kunci tanpa prefix `total_`), `daftar` (`snake_case`: `bisa_diretur`, dst.), dan `daftar_item` (datar) | §5.1 tidak punya `daftar` terkelompok, `ringkasan` hanya 3 kunci, `tipe` tidak punya `lewat_batas`, field item lebih sedikit | `tanggal_acuan` & `ringkasan` (prefix `total_*`) di **root**; `data` memakai `camelCase` (`bisaDiretur`, `mendesakRetur`, `lewatBatasRetur`, `mendekatiKedaluwarsa`, `stokMenipis`); item memakai `id`, `nama_distributor`, `jumlah_saat_ini`, `nilai_total` (bukan `batch_id`, `distributor`, `sisa_stok`, `nilai_stok`); tidak memakai `daftar_item`. |
-| **`GET /dashboard/ringkasan`** | Mengikuti kontrak §7.1 + tambahan `ringkasan_pengingat` | Sama dengan §7.1 kecuali tambahan `ringkasan_pengingat` | Nama field berbeda: `jumlah_batch_berisiko`, `total_nilai_berisiko`, `persentase_berisiko` (string `.toFixed(1)`), `distributor_terancam` (`nama`, `nilai`, `batch_count`, maks 4); tanpa `tindakan_segera` & `ringkasan_pengingat`. |
+| **`GET /dashboard/analitik`** | Mengikuti kontrak §7.1 (4 KPI bulanan, omzet per kategori, tren 12 bulan, distribusi status risiko) | Sama (§7.1) | Sama (`api.getDashboardAnalytics(bulan)` pada `DashboardAnalitikPage.jsx`). |
 | **`POST /penyesuaian-stok`** | Status HTTP `200`, mengembalikan ringkasan datar (`batch_id`, `jumlah_sebelum`, `jumlah_sesudah`, `selisih`, `alasan`, `skor_risiko_baru`, `status_risiko`, `waktu_penyesuaian`) | Contoh §6.1 memakai `200` (tabel §1.3 menulis `201`), tidak mencantumkan `alasan` dan error `422 ERR_BATCH_TIDAK_AKTIF` | Mengharapkan `{ sukses, data: { batch, log } }` (objek batch lengkap & objek log lengkap). |
 | **Pilihan aturan retur (`PUT /pengaturan/aturan-retur/:id`)** | Hanya `[0, 1, 3, 6]` bulan (`[A-04]`) | Sama (§8.3 / `02-Desain-Database.md` §3.3) | `mockData.js` memiliki distributor beraturan `2` bulan (`DST-006`, `DST-013`) yang ditolak `400` oleh backend default. |
 | **Bahasa pesan validasi error** | `ubahPengaturan`, `ubahAturanRetur`, `penyesuaian` memakai pesan bahasa Indonesia; skema `paramId`, `queryPengingat`, `queryBatch`, `hitungUlangSkor` memakai pesan bawaan Joi (bahasa Inggris, mis. `id must be a number`) | Contoh §1.2 C berbahasa Indonesia | Mode mock frontend melempar `Error` JS lokal, belum mengonsumsi `error_kode`/`detail`. |
@@ -291,22 +291,22 @@ Dokumen ini mendokumentasikan contoh respons nyata (**sukses** dan **error**) da
 
 ---
 
-### 11. `GET /api/v1/dashboard/ringkasan`
-- **Berkas:** [`get-dashboard-ringkasan.json`](./get-dashboard-ringkasan.json)
-- **Akses:** `admin` · **Error di contoh:** `401`, `403`.
-- **Acuan:** Kontrak API §7.1 · Frontend `api.getDashboardSummary()`
+### 11. `GET /api/v1/dashboard/analitik`
+- **Berkas:** [`get-dashboard-analitik.json`](./get-dashboard-analitik.json)
+- **Akses:** `admin` · **Error di contoh:** `400`, `401`, `403`.
+- **Acuan:** Kontrak API §7.1 · Frontend `api.getDashboardAnalytics(bulan)`
 
 | Field (`data.*`) | Tipe | Penjelasan | Status Kesesuaian |
 | --- | --- | --- | --- |
-| `tanggal_acuan` | `string (YYYY-MM-DD)` | Tanggal acuan sistem. | `✅ Sama` |
-| `total_nilai_persediaan` | `number` | Total nilai rupiah seluruh batch aktif (sama persis sampai sen dengan `GET /batches` tanpa filter). | `✅ Sama` |
-| `total_batch_aktif` | `number` | Jumlah batch aktif. | `✅ Sama` |
-| `jumlah_batch_berisiko_tinggi` | `number` | Jumlah batch aktif berisiko (`status_risiko === 'tinggi'` atau `status_retur === 'lewat_batas'`, `[A-13]`). | `✅ Sama` (Kontrak §7.1) · `⚠️ Beda Frontend` (frontend memakai `jumlah_batch_berisiko`) |
-| `total_nilai_berisiko_hangus` | `number` | Total nilai rupiah batch berisiko. | `✅ Sama` (Kontrak §7.1) · `⚠️ Beda Frontend` (frontend memakai `total_nilai_berisiko`) |
-| `persentase_nilai_berisiko` | `number` | Persentase nilai berisiko terhadap total persediaan (angka, 2 desimal). | `✅ Sama` (Kontrak §7.1) · `⚠️ Beda Frontend` (frontend memakai `persentase_berisiko` bertipe string `.toFixed(1)` atau `0`) |
-| `distributor_berisiko_terbanyak` | `array<object>` | Maks 5 distributor dengan nilai berisiko terbesar: `{ distributor_id, nama_distributor, aturan_retur_bulan, jumlah_batch_berisiko, nilai_berisiko }`. | `✅ Sama` (Kontrak §7.1) · `⚠️ Beda Frontend` (frontend memakai `distributor_terancam` maks 4 item dengan `{ nama, nilai, batch_count }`) |
-| `tindakan_segera` | `array<object>` | Maks 10 item mendesak retur: `{ batch_id, nama_obat, nomor_batch, distributor, nilai_stok, hari_tersisa_retur, status }`. | `✅ Sama` (Kontrak §7.1) · `⚠️ Beda Frontend` (frontend menyusun sendiri dari `getPengingat()`) |
-| `ringkasan_pengingat` | `object` | Ringkasan 5 angka kategori pengingat (`bisa_diretur`, `mendesak_retur`, `lewat_batas_retur`, `mendekati_kedaluwarsa`, `stok_menipis`). | `⚠️ Beda Kontrak API` (tidak ada di §7.1) · `⚠️ Beda Frontend` (frontend mengambil dari `getPengingat().ringkasan`) |
+| `bulan` | `string (YYYY-MM)` | Periode bulan laporan terpilih. | `✅ Sama` |
+| `nilai_persediaan_aktif` | `number \| null` | Total `sisa_akhir × harga_beli_ref` seluruh batch aktif (`null` bila ada harga acuan kosong). | `✅ Sama` |
+| `jumlah_batch_berisiko` | `number` | Jumlah batch aktif berisiko (risiko tinggi atau lewat batas retur) yang jatuh tempo ED pada bulan terpilih. | `✅ Sama` |
+| `nilai_stok_berisiko` | `number \| null` | Nilai rupiah stok batch berisiko pada bulan terpilih. | `✅ Sama` |
+| `nilai_stok_kedaluwarsa` | `number \| null` | Nilai rupiah sisa stok batch kedaluwarsa (lewat jendela retur, ED pada bulan terpilih). | `✅ Sama` |
+| `omzet_penjualan` | `number \| null` | Total nilai penjualan (`transaksi_keluar.jumlah × obat.harga_beli_ref`) pada bulan terpilih. | `✅ Sama` |
+| `penjualan_per_kategori` | `array<object>` | Daftar `{ kategori, total_penjualan }` diurutkan dari nilai tertinggi. | `✅ Sama` |
+| `penjualan_12_bulan` | `array<object>` | Deret 12 bulan `{ bulan, total_penjualan }` (unit terjual per bulan hingga bulan terpilih). | `✅ Sama` |
+| `distribusi_status_risiko` | `array<object>` | Distribusi `{ status_risiko, jumlah_batch, persentase }` dari seluruh batch. | `✅ Sama` |
 
 ---
 

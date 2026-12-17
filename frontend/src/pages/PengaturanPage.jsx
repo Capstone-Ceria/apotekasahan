@@ -1,13 +1,24 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { api, DEFAULT_PROFILE, DEFAULT_KATEGORI, DEFAULT_SOP_STEPS } from '../services/api';
+import {
+  api,
+  USE_MOCK,
+  DEFAULT_PROFILE,
+  DEFAULT_KATEGORI,
+  DEFAULT_SOP_STEPS,
+  DEFAULT_KARYAWAN_SETTINGS_ACCESS,
+} from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { usePwa } from '../context/PwaContext';
 import { BrandLogo } from '../components/common/BrandLogo';
 import { SettingToggle } from '../components/pengaturan/SettingToggle';
 import { SopEditorPanel } from '../components/pengaturan/SopEditorPanel';
+import { KaryawanAccessPanel } from '../components/pengaturan/KaryawanAccessPanel';
 import { AddPbfModal, AddKategoriModal } from '../components/pengaturan/PengaturanModals';
 import { getAiConfig, saveAiConfig, exportToExcelCsv } from '../utils/fileTools';
 import {
   Building2,
   Shield,
+  ShieldCheck,
   FileText,
   Calendar,
   Wallet,
@@ -34,16 +45,34 @@ import {
   EyeOff,
   KeyRound,
   RefreshCw,
+  Smartphone,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 
 export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange }) {
-  // Null pada mobile berarti menampilkan daftar menu utama bertumpuk; desktop otomatis memilih item aktif
+  const { isAdmin } = useAuth();
+  const {
+    isInstalled,
+    isOnline,
+    canNativeInstall,
+    needRefresh,
+    triggerInstall,
+    applyUpdate,
+  } = usePwa();
   const [selectedSection, setSelectedSection] = useState(null);
   const [menuSearch, setMenuSearch] = useState('');
   const [pbfSearch, setPbfSearch] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [savingPbfId, setSavingPbfId] = useState(null);
+  const [cacheInfo, setCacheInfo] = useState({
+    backend: 'IndexedDB',
+    count: 0,
+    totalBytes: 0,
+    lastSyncedAt: null,
+  });
+  const [cacheBusy, setCacheBusy] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -55,6 +84,7 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
   const [distributors, setDistributors] = useState([]);
   const [kategoriList, setKategoriList] = useState(DEFAULT_KATEGORI);
   const [sopSteps, setSopSteps] = useState(DEFAULT_SOP_STEPS);
+  const [karyawanAccess, setKaryawanAccess] = useState(DEFAULT_KARYAWAN_SETTINGS_ACCESS);
   const [isEditingSop, setIsEditingSop] = useState(false);
   const [newSopStepText, setNewSopStepText] = useState('');
   const [settings, setSettings] = useState({
@@ -97,9 +127,26 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
   const fileInputRef = useRef(null);
   const backupInputRef = useRef(null);
 
+  const refreshCacheInfo = async () => {
+    if (typeof api.getCacheInfo !== 'function') return;
+    try {
+      const stats = await api.getCacheInfo();
+      if (stats) setCacheInfo(stats);
+    } catch {
+      // abaikan
+    }
+  };
+
   useEffect(() => {
     loadAllData();
+    refreshCacheInfo();
   }, []);
+
+  useEffect(() => {
+    if (selectedSection === 'cadangan') {
+      refreshCacheInfo();
+    }
+  }, [selectedSection]);
 
   const flashSuccess = (msg) => {
     setErrorMsg('');
@@ -115,12 +162,13 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
 
   const loadAllData = async () => {
     try {
-      const [dList, sData, pData, kList, sSteps] = await Promise.all([
+      const [dList, sData, pData, kList, sSteps, kAccess] = await Promise.all([
         api.getDistributors(),
         api.getSettings(),
         api.getProfile(),
         api.getKategoriList(),
         api.getSopSteps(),
+        api.getKaryawanSettingsAccess(),
       ]);
       setDistributors(dList);
       setSettings(sData);
@@ -131,6 +179,7 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
       }));
       setKategoriList(kList);
       setSopSteps(Array.isArray(sSteps) && sSteps.length > 0 ? sSteps : DEFAULT_SOP_STEPS);
+      setKaryawanAccess(kAccess || DEFAULT_KARYAWAN_SETTINGS_ACCESS);
     } catch (e) {
       console.error(e);
     }
@@ -265,6 +314,39 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
     flashSuccess(`Kategori "${nama}" dihapus.`);
   };
 
+  const handleForceRefreshCache = async () => {
+    setCacheBusy(true);
+    try {
+      if (typeof api.forceRefreshAll === 'function') {
+        const stats = await api.forceRefreshAll();
+        if (stats) setCacheInfo(stats);
+      }
+      await loadAllData();
+      await refreshCacheInfo();
+      if (onSettingsUpdated) onSettingsUpdated();
+      flashSuccess('Seluruh data berhasil disegarkan langsung dari server Supabase.');
+    } catch (err) {
+      flashError(err?.message || 'Gagal menyegarkan data dari server.');
+    } finally {
+      setCacheBusy(false);
+    }
+  };
+
+  const handleClearLocalCache = async () => {
+    setCacheBusy(true);
+    try {
+      if (typeof api.clearLocalCache === 'function') {
+        await api.clearLocalCache();
+      }
+      await refreshCacheInfo();
+      flashSuccess('Cache penyimpanan browser (IndexedDB & memori) berhasil dibersihkan.');
+    } catch (err) {
+      flashError(err?.message || 'Gagal membersihkan cache browser.');
+    } finally {
+      setCacheBusy(false);
+    }
+  };
+
   const handleExportJsonBackup = async () => {
     const snapshot = await api.exportFullBackup();
     const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
@@ -336,18 +418,37 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
     flashSuccess(`Diekspor ${rowsData.length} batch persediaan ke CSV.`);
   };
 
-  const defaultPageLabels = {
-    dashboard: 'Beranda',
-    faktur: 'Input Faktur',
-    inventori: 'Stok & Batch',
-    pengingat: 'Retur & ED',
-    penyesuaian: 'Stok Opname',
-    kalender: 'Kalender PBF',
+  const handleToggleKaryawanAccess = async (sectionId, allowed) => {
+    const next = { ...karyawanAccess, [sectionId]: allowed };
+    setKaryawanAccess(next);
+    await api.saveKaryawanSettingsAccess(next);
+    flashSuccess('Hak akses pengaturan karyawan diperbarui.');
   };
 
-  // Pengelompokan item pengaturan sidebar & mobile list
-  const menuGroups = useMemo(
-    () => [
+  const defaultPageLabels = useMemo(
+    () =>
+      isAdmin
+        ? {
+            dashboard: 'Beranda',
+            faktur: 'Input Faktur',
+            inventori: 'Stok & Batch',
+            pengingat: 'Retur & ED',
+            penyesuaian: 'Stok Opname',
+            kalender: 'Kalender PBF',
+          }
+        : {
+            inventori: 'Stok & Batch',
+            faktur: 'Input Faktur',
+            pengingat: 'Retur & ED',
+            penyesuaian: 'Stok Opname',
+            kalender: 'Kalender PBF',
+          },
+    [isAdmin]
+  );
+
+  const menuGroups = useMemo(() => {
+    const enabledCount = Object.values(karyawanAccess).filter(Boolean).length;
+    const baseGroups = [
       {
         title: 'Sarana Apotek & Dokumen',
         items: [
@@ -413,11 +514,13 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
         items: [
           {
             id: 'preferensi',
-            label: 'Tampilan Mobile & Privasi',
-            subtitle: `${privacyMode ? 'Nominal tersembunyi' : 'Nominal tampil'} • Awal: ${defaultPageLabels[defaultPage] || 'Beranda'}`,
+            label: 'Tampilan, Privasi & Aplikasi',
+            subtitle: `${privacyMode ? 'Nominal tersembunyi' : 'Nominal tampil'} • ${
+              isInstalled ? 'Terpasang di perangkat' : 'Browser web'
+            }`,
             icon: SlidersHorizontal,
             iconClass: 'bg-slate-100 text-slate-700 border-slate-200',
-            keywords: 'privasi sembunyikan rupiah mobile antrean beranda awal default tampilan',
+            keywords: 'privasi sembunyikan rupiah mobile antrean beranda awal default tampilan pwa install pasang offline aplikasi',
           },
           {
             id: 'ai',
@@ -434,6 +537,19 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
       {
         title: 'Data Perangkat & Bantuan',
         items: [
+          ...(isAdmin
+            ? [
+                {
+                  id: 'akses_karyawan',
+                  label: 'Hak Akses Karyawan',
+                  subtitle: `${enabledCount} menu pengaturan diizinkan untuk staf`,
+                  badge: `${enabledCount}`,
+                  icon: ShieldCheck,
+                  iconClass: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+                  keywords: 'akses karyawan staf izin menu pengaturan pemilik batasan',
+                },
+              ]
+            : []),
           {
             id: 'cadangan',
             label: 'Cadangkan, Pulihkan & Reset',
@@ -452,9 +568,27 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
           },
         ],
       },
-    ],
-    [profile, settings, distributors.length, kategoriList.length, privacyMode, defaultPage, aiConfig]
-  );
+    ];
+
+    if (isAdmin) return baseGroups;
+    return baseGroups
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => Boolean(karyawanAccess[item.id])),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [
+    isAdmin,
+    karyawanAccess,
+    profile,
+    settings,
+    distributors.length,
+    kategoriList.length,
+    privacyMode,
+    defaultPage,
+    defaultPageLabels,
+    aiConfig,
+  ]);
 
   const filteredGroups = useMemo(() => {
     const q = menuSearch.trim().toLowerCase();
@@ -484,7 +618,18 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
   }, [distributors, pbfSearch]);
 
   const allItems = useMemo(() => menuGroups.flatMap((g) => g.items), [menuGroups]);
-  const activeDetailId = selectedSection || 'identitas';
+  const allowedSectionIds = useMemo(() => new Set(allItems.map((i) => i.id)), [allItems]);
+
+  useEffect(() => {
+    if (selectedSection && !allowedSectionIds.has(selectedSection)) {
+      setSelectedSection(null);
+    }
+  }, [selectedSection, allowedSectionIds]);
+
+  const activeDetailId =
+    selectedSection && allowedSectionIds.has(selectedSection)
+      ? selectedSection
+      : allItems[0]?.id || null;
   const activeDetailMeta = allItems.find((i) => i.id === activeDetailId) || allItems[0];
 
   const renderDetailContent = (sectionId) => {
@@ -555,7 +700,7 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Komisaris / Pemilik</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Pemilik Apotek</label>
                   <input
                     type="text"
                     value={profile.pimpinan}
@@ -985,18 +1130,20 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
                   flashSuccess(val ? 'Mode Privasi aktif secara default.' : 'Nominal Rupiah tampil otomatis.');
                 }}
                 label="Mode Privasi (Sembunyikan Nominal Otomatis)"
-                description="Tutupi angka Rupiah saat membuka Beranda di dekat pelanggan."
+                description="Tutupi angka Rupiah saat membuka aplikasi di dekat pelanggan."
               />
-              <SettingToggle
-                checked={mobileQueueFirst}
-                onChange={(val) => {
-                  setMobileQueueFirst(val);
-                  localStorage.setItem('simaaf_mobile_queue_first', String(val));
-                  flashSuccess('Urutan kartu Beranda mobile diperbarui.');
-                }}
-                label="Utamakan Antrean Tindakan di Beranda Mobile"
-                description="Tampilkan tugas retur prioritas lebih atas dari daftar pengawasan batch di HP."
-              />
+              {isAdmin && (
+                <SettingToggle
+                  checked={mobileQueueFirst}
+                  onChange={(val) => {
+                    setMobileQueueFirst(val);
+                    localStorage.setItem('simaaf_mobile_queue_first', String(val));
+                    flashSuccess('Urutan kartu Beranda mobile diperbarui.');
+                  }}
+                  label="Utamakan Antrean Tindakan di Beranda Mobile"
+                  description="Tampilkan tugas retur prioritas lebih atas dari daftar pengawasan batch di HP."
+                />
+              )}
             </div>
 
             <div className="space-y-2">
@@ -1024,6 +1171,75 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
                     </button>
                   );
                 })}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 flex items-center justify-center shrink-0">
+                    <Smartphone className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-slate-900">
+                      Aplikasi Perangkat (PWA)
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Buka SIMAAF langsung dari layar utama tanpa bilah alamat browser.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      isOnline
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : 'bg-slate-100 border-slate-300 text-slate-700'
+                    }`}
+                  >
+                    {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+                    <span>{isOnline ? 'Online' : 'Offline'}</span>
+                  </span>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      isInstalled
+                        ? 'bg-teal-50 border-teal-200 text-teal-800'
+                        : 'bg-slate-100 border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {isInstalled ? 'Terpasang' : 'Web'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                {!isInstalled ? (
+                  <button
+                    type="button"
+                    data-testid="settings-pwa-install-btn"
+                    onClick={triggerInstall}
+                    className="btn-primary h-10 px-4 text-xs font-bold cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{canNativeInstall ? 'Pasang Aplikasi' : 'Panduan Pasang di Perangkat'}</span>
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Aplikasi sudah berjalan dalam mode terpasang.</span>
+                  </span>
+                )}
+
+                {needRefresh && (
+                  <button
+                    type="button"
+                    onClick={applyUpdate}
+                    className="h-10 px-3.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Muat Ulang Versi Baru</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1123,16 +1339,97 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
           </div>
         );
 
-      case 'cadangan':
+      case 'cadangan': {
+        const cacheKb = Math.max(0, Math.round((cacheInfo.totalBytes || 0) / 1024));
+        const cacheSyncLabel = cacheInfo.lastSyncedAt
+          ? new Date(cacheInfo.lastSyncedAt).toLocaleString('id-ID', {
+              day: '2-digit',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : 'Belum ada';
+
         return (
           <div className="space-y-3">
             <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs text-emerald-900 space-y-1">
-              <p className="font-bold">Portabilitas Data Tanpa Backend</p>
+              <p className="font-bold">
+                {USE_MOCK ? 'Portabilitas Data Lokal (Simulasi)' : 'Cadangan Data & Cache Penyimpanan Lokal'}
+              </p>
               <p className="text-[11px] text-emerald-800/80 leading-relaxed">
-                Seluruh transaksi tersimpan lokal di browser Anda. Unduh berkas cadangan (.json) untuk
-                memindahkan seluruh batch, aturan PBF, &amp; riwayat opname antar HP atau komputer apotek.
+                {USE_MOCK
+                  ? 'Seluruh transaksi tersimpan lokal di browser Anda. Unduh berkas cadangan (.json) untuk memindahkan seluruh batch, aturan PBF, & riwayat opname antar perangkat.'
+                  : 'Data utama tersimpan di Supabase PostgreSQL, sementara salinan baca cepat disimpan di cache IndexedDB browser agar perpindahan menu instan dan tetap bisa dibaca saat koneksi offline.'}
               </p>
             </div>
+
+            {!USE_MOCK && (
+              <div
+                data-testid="cache-storage-card"
+                className="rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-4 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                      <Database className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-bold text-slate-900">
+                        Cache Penyimpanan Browser ({cacheInfo.backend || 'IndexedDB'})
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Otomatis dibersihkan saat keluar (logout) atau ganti akun shift
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold shrink-0">
+                    SWR Aktif
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="rounded-xl bg-slate-50 border border-slate-200/70 px-2.5 py-2">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Entri</p>
+                    <p className="text-sm font-extrabold text-slate-900 tabular-nums mt-0.5">
+                      {cacheInfo.count || 0}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 border border-slate-200/70 px-2.5 py-2">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Ukuran</p>
+                    <p className="text-sm font-extrabold text-slate-900 tabular-nums mt-0.5">
+                      {cacheKb} KB
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 border border-slate-200/70 px-2.5 py-2">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Sinkron</p>
+                    <p className="text-xs font-bold text-slate-900 tabular-nums mt-1 truncate">
+                      {cacheSyncLabel}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={cacheBusy || !isOnline}
+                    onClick={handleForceRefreshCache}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${cacheBusy ? 'animate-spin' : ''}`} />
+                    <span>{cacheBusy ? 'Menyegarkan...' : 'Segarkan Semua Data'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cacheBusy}
+                    onClick={handleClearLocalCache}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-700 hover:text-rose-700 disabled:opacity-50 text-xs font-bold transition cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Bersihkan Cache Lokal</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white overflow-hidden">
               <button
@@ -1213,9 +1510,26 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
             </div>
           </div>
         );
+      }
+
+      case 'akses_karyawan':
+        if (!isAdmin) return null;
+        return (
+          <KaryawanAccessPanel
+            accessMap={karyawanAccess}
+            onToggleItem={handleToggleKaryawanAccess}
+          />
+        );
 
       case 'bantuan':
       default: {
+        if (!sectionId) {
+          return (
+            <div className="py-10 text-center text-xs text-slate-400">
+              Belum ada menu pengaturan yang diaktifkan oleh Pemilik Apotek.
+            </div>
+          );
+        }
         const handleSaveSop = async () => {
           const cleaned = sopSteps.filter((s) => s.teks && s.teks.trim());
           setSopSteps(cleaned);
@@ -1241,6 +1555,7 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
             setNewSopStepText={setNewSopStepText}
             onSaveSop={handleSaveSop}
             onResetSop={handleResetSop}
+            readOnly={!isAdmin}
           />
         );
       }
@@ -1263,7 +1578,6 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
         </div>
       )}
 
-      {/* Daftar Kategori Pengaturan & Sub-halaman Detail */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div
           className={`${
@@ -1272,8 +1586,13 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
         >
           <button
             type="button"
-            onClick={() => setSelectedSection('identitas')}
-            className="w-full bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs flex items-center justify-between gap-3 hover:border-emerald-300 transition text-left cursor-pointer"
+            disabled={!allowedSectionIds.has('identitas')}
+            onClick={() => allowedSectionIds.has('identitas') && setSelectedSection('identitas')}
+            className={`w-full bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs flex items-center justify-between gap-3 transition text-left ${
+              allowedSectionIds.has('identitas')
+                ? 'hover:border-emerald-300 cursor-pointer'
+                : 'cursor-default'
+            }`}
           >
             <div className="flex items-center gap-3 min-w-0">
               <BrandLogo logoUrl={profile.logo_url} className="w-12 h-12 shrink-0" />
@@ -1286,13 +1605,17 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
                   <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
                     SIA {profile.sia}
                   </span>
-                  <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
-                    Data Simulasi
-                  </span>
+                  {USE_MOCK && (
+                    <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
+                      Data Simulasi
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            {allowedSectionIds.has('identitas') && (
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            )}
           </button>
 
           <div className="relative">
@@ -1308,7 +1631,9 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
 
           {filteredGroups.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200/80 p-6 text-center text-xs text-slate-400">
-              Pengaturan "{menuSearch}" tidak ditemukan.
+              {allItems.length === 0
+                ? 'Belum ada menu pengaturan yang diaktifkan oleh Pemilik.'
+                : `Pengaturan "${menuSearch}" tidak ditemukan.`}
             </div>
           ) : (
             <div className="space-y-3.5">
@@ -1371,7 +1696,6 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
           )}
         </div>
 
-        {/* Panel Detail Kanan (Desktop selalu tampil & menempel rapi saat scroll; Mobile tampil saat item diketuk) */}
         <div
           className={`${
             selectedSection ? 'block' : 'hidden lg:block'
@@ -1389,13 +1713,15 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-sm sm:text-base font-black text-slate-950 truncate">
-                  {activeDetailMeta?.label}
+                  {activeDetailMeta?.label || 'Pengaturan'}
                 </h2>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold shrink-0">
-                  Data Simulasi
-                </span>
+                {USE_MOCK && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold shrink-0">
+                    Data Simulasi
+                  </span>
+                )}
               </div>
-              <p className="text-[11px] text-slate-500 truncate">{activeDetailMeta?.subtitle}</p>
+              <p className="text-[11px] text-slate-500 truncate">{activeDetailMeta?.subtitle || '-'}</p>
             </div>
           </div>
 

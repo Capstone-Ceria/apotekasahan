@@ -58,10 +58,14 @@ const KONFIGURASI_DEFAULT = Object.freeze({
   prediksi: Object.freeze({
     // [A-10] Kontrak docs/03-API-Contract.md §9.1
     path: '/predict-risk',
-    timeoutMs: 5000,
+    batchPath: '/predict-risk/batch',
+    timeoutMs: 15000,
+    timeoutBatchMs: 30000,
+    hangatkanTimeoutMs: 45000,
+    ukuranChunkBatch: 100,
     // [A-16] 'fastapi' = format ai-service/main.py (Fachri); 'kontrak' = docs/03 §9.1.
     format: 'fastapi',
-    // [A-26] ASUMSI: belum ada sumber data penjualan harian & resep di backend.
+    // [A-26] ASUMSI: fallback bila data penjualan harian & resep tidak tersedia.
     bawaan: Object.freeze({ rata_rata_penjualan_harian: 0, perlu_resep: false }),
   }),
 
@@ -72,13 +76,6 @@ const KONFIGURASI_DEFAULT = Object.freeze({
     // [A-12] Ambang urgensi visual untuk daftar retur & ED.
     hariKritisRetur: 15,
     hariKritisKedaluwarsa: 30,
-  }),
-
-  dashboard: Object.freeze({
-    // [A-13] Batch dihitung "berisiko" bila status_risiko tinggi ATAU sudah lewat batas retur.
-    berisikoJikaLewatBatas: true,
-    topDistributor: 5,
-    maksTindakanSegera: 10,
   }),
 
   kalender: Object.freeze({

@@ -24,6 +24,13 @@ const PETA_KOLOM_BATCH = Object.freeze({
   status_aktif: 'status_aktif',
 });
 
+const PETA_KOLOM_CATATAN = Object.freeze({
+  tanggal: 'tanggal',
+  teks: 'teks',
+  kategori: 'kategori',
+  selesai: 'selesai',
+});
+
 const TABEL_ID_SUPABASE = Object.freeze({
   batch: Object.freeze({ tabel: 'batch_stok', kolom: 'batch_id' }),
   obat: Object.freeze({ tabel: 'obat', kolom: 'kode_obat' }),
@@ -66,12 +73,14 @@ const CTE_PENJUALAN_OBAT = `
   WITH rentang_trx AS (
     SELECT GREATEST(COALESCE((MAX(tanggal) - MIN(tanggal)) + 1, 365), 1)::numeric AS jumlah_hari
       FROM transaksi_keluar
+     WHERE jenis IN ('umum', 'resep')
   ),
   penjualan_obat AS (
     SELECT b2.obat_id,
            ROUND(COALESCE(SUM(t.jumlah), 0)::numeric / (SELECT jumlah_hari FROM rentang_trx), 4) AS rata_rata_penjualan_harian
       FROM transaksi_keluar t
       JOIN batch_stok b2 ON b2.batch_id = t.batch_id
+     WHERE t.jenis IN ('umum', 'resep')
      GROUP BY b2.obat_id
   )`;
 
@@ -79,7 +88,7 @@ const SELECT_BATCH_DAFTAR = `${CTE_PENJUALAN_OBAT}
   SELECT ${KOLOM_SELECT_BATCH_INTI},
          COALESCE(pj.rata_rata_penjualan_harian, 0) AS rata_rata_penjualan_harian
     FROM batch_stok b
-    JOIN obat o ON o.obat_id = b.obat_id
+    LEFT JOIN obat o ON o.obat_id = b.obat_id
     JOIN distributor d ON d.dist_id = COALESCE(b.dist_id, o.dist_id)
     LEFT JOIN penjualan_obat pj ON pj.obat_id = b.obat_id`;
 
@@ -89,15 +98,16 @@ const SELECT_BATCH_TUNGGAL = `
          COALESCE((
            SELECT ROUND(
              COALESCE(SUM(t.jumlah), 0)::numeric
-             / GREATEST(COALESCE((SELECT (MAX(tanggal) - MIN(tanggal)) + 1 FROM transaksi_keluar), 365), 1)::numeric,
+             / GREATEST(COALESCE((SELECT (MAX(tanggal) - MIN(tanggal)) + 1 FROM transaksi_keluar WHERE jenis IN ('umum', 'resep')), 365), 1)::numeric,
              4
            )
              FROM transaksi_keluar t
              JOIN batch_stok b2 ON b2.batch_id = t.batch_id
             WHERE b2.obat_id = b.obat_id
+              AND t.jenis IN ('umum', 'resep')
          ), 0) AS rata_rata_penjualan_harian
     FROM batch_stok b
-    JOIN obat o ON o.obat_id = b.obat_id
+    LEFT JOIN obat o ON o.obat_id = b.obat_id
     JOIN distributor d ON d.dist_id = COALESCE(b.dist_id, o.dist_id)`;
 
 const p = (n) => '$' + n;
@@ -165,6 +175,43 @@ function buatRepo(exec, pool) {
           ORDER BY o.obat_id`,
         params
       );
+    },
+    async buatObat(rec) {
+      await q('SELECT pg_advisory_xact_lock(hashtext($1))', ['id_seq:obat']);
+      const maksRows = await q('SELECT COALESCE(MAX(obat_id), 0) AS maks FROM obat');
+      const nextId = Number((maksRows[0] && maksRows[0].maks) || 0) + 1;
+      const kodeObat = rec.kode_obat || `OBT${String(nextId).padStart(3, '0')}`;
+      const rows = await q(
+        `INSERT INTO obat (
+           obat_id, kode_obat, nama_obat, kategori, satuan,
+           harga_beli_ref, perlu_resep, kelas_perputaran, stok_minimum, dist_id, is_active
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true)
+         RETURNING obat_id AS id,
+                   kode_obat,
+                   nama_obat,
+                   kategori,
+                   satuan,
+                   harga_beli_ref,
+                   perlu_resep,
+                   kelas_perputaran,
+                   stok_minimum,
+                   dist_id AS distributor_id,
+                   (SELECT d.nama_samaran FROM distributor d WHERE d.dist_id = obat.dist_id) AS nama_distributor`,
+        [
+          nextId,
+          kodeObat,
+          String(rec.nama_obat).trim(),
+          rec.kategori || 'Umum',
+          rec.satuan || 'strip',
+          rec.harga_beli_ref !== undefined && rec.harga_beli_ref !== null ? Number(rec.harga_beli_ref) : null,
+          Boolean(rec.perlu_resep),
+          rec.kelas_perputaran || 'sedang',
+          Number(rec.stok_minimum ?? 10),
+          rec.distributor_id,
+        ]
+      );
+      await q(`SELECT setval(pg_get_serial_sequence('public.obat', 'obat_id'), GREATEST($1::bigint, 1), true)`, [nextId]).catch(() => {});
+      return rows[0];
     },
     async daftarDistributor() {
       return q(
@@ -296,6 +343,120 @@ function buatRepo(exec, pool) {
         where.push(`b.sisa_akhir > 0 AND b.status_retur NOT IN ('sudah_diretur','dibuang')`);
       }
       return q(`${SELECT_BATCH_DAFTAR} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY b.batch_id`, params);
+    },
+    async ringkasanAnalitikBulanan({ bulan }) {
+      const parameterBulan = [`${bulan}-01`];
+      const [rows, penjualanPerKategori, penjualan12Bulan, distribusiStatusRisiko] = await Promise.all([
+        q(`SELECT
+           (SELECT CASE
+                     WHEN BOOL_OR(o.harga_beli_ref IS NULL) FILTER (WHERE b.sisa_akhir > 0) THEN NULL
+                     ELSE COALESCE(SUM(b.sisa_akhir * o.harga_beli_ref), 0)
+                   END
+              FROM batch_stok b
+              LEFT JOIN obat o ON o.obat_id = b.obat_id
+             WHERE b.status_aktif IS TRUE) AS nilai_persediaan_aktif,
+           (SELECT COUNT(*)::integer
+              FROM batch_stok b
+             WHERE b.status_aktif IS TRUE
+               AND b.sisa_akhir > 0
+               AND b.exp >= $1::date
+               AND b.exp < ($1::date + INTERVAL '1 month')
+               AND (b.status_risiko = 'tinggi' OR b.status_retur = 'lewat_batas')) AS jumlah_batch_berisiko,
+           (SELECT CASE
+                     WHEN BOOL_OR(o.harga_beli_ref IS NULL) THEN NULL
+                     ELSE COALESCE(SUM(b.sisa_akhir * o.harga_beli_ref), 0)
+                   END
+              FROM batch_stok b
+              JOIN obat o ON o.obat_id = b.obat_id
+             WHERE b.status_aktif IS TRUE
+               AND b.sisa_akhir > 0
+               AND b.exp >= $1::date
+               AND b.exp < ($1::date + INTERVAL '1 month')
+               AND (b.status_risiko = 'tinggi' OR b.status_retur = 'lewat_batas')) AS nilai_stok_berisiko,
+           (SELECT CASE
+                     WHEN BOOL_OR(o.harga_beli_ref IS NULL) THEN NULL
+                     ELSE COALESCE(SUM(b.sisa_akhir * o.harga_beli_ref), 0)
+                   END
+              FROM batch_stok b
+              JOIN obat o ON o.obat_id = b.obat_id
+             WHERE b.status_aktif IS TRUE
+               AND b.sisa_akhir > 0
+               AND b.exp >= $1::date
+               AND b.exp < ($1::date + INTERVAL '1 month')
+               AND b.batas_retur IS NOT NULL
+               AND b.batas_retur < b.exp) AS nilai_stok_kedaluwarsa,
+           (SELECT CASE
+                     WHEN BOOL_OR(o.harga_beli_ref IS NULL) THEN NULL
+                     ELSE COALESCE(SUM(t.jumlah * o.harga_beli_ref), 0)
+                   END
+              FROM transaksi_keluar t
+              JOIN batch_stok b ON b.batch_id = t.batch_id
+              LEFT JOIN obat o ON o.obat_id = b.obat_id
+             WHERE t.tanggal >= $1::date
+               AND t.tanggal < ($1::date + INTERVAL '1 month')) AS omzet_penjualan`,
+          parameterBulan
+        ),
+        q(
+          `SELECT COALESCE(o.kategori, 'Tanpa Kategori') AS kategori,
+                  CASE
+                    WHEN BOOL_OR(o.harga_beli_ref IS NULL) THEN NULL
+                    ELSE COALESCE(SUM(t.jumlah * o.harga_beli_ref), 0)
+                  END AS total_penjualan
+             FROM transaksi_keluar t
+             JOIN batch_stok b ON b.batch_id = t.batch_id
+             LEFT JOIN obat o ON o.obat_id = b.obat_id
+            WHERE t.tanggal >= $1::date
+              AND t.tanggal < ($1::date + INTERVAL '1 month')
+            GROUP BY COALESCE(o.kategori, 'Tanpa Kategori')
+            ORDER BY total_penjualan DESC NULLS LAST, kategori ASC`,
+          parameterBulan
+        ),
+        q(
+            `WITH bulan AS (
+               SELECT generate_series(
+                        ($1::date - INTERVAL '11 months')::date,
+                        $1::date,
+                        INTERVAL '1 month'
+                      )::date AS awal_bulan
+             ),
+             total_bulanan AS (
+               SELECT date_trunc('month', t.tanggal)::date AS awal_bulan,
+                      SUM(t.jumlah) AS total_penjualan
+                 FROM transaksi_keluar t
+                WHERE t.tanggal >= ($1::date - INTERVAL '11 months')
+                  AND t.tanggal < ($1::date + INTERVAL '1 month')
+                GROUP BY date_trunc('month', t.tanggal)::date
+             )
+             SELECT to_char(bulan.awal_bulan, 'YYYY-MM') AS bulan,
+                    COALESCE(total_bulanan.total_penjualan, 0) AS total_penjualan
+               FROM bulan
+               LEFT JOIN total_bulanan USING (awal_bulan)
+              ORDER BY bulan.awal_bulan`,
+            parameterBulan
+        ),
+        q(
+          `WITH hitungan AS (
+                SELECT COALESCE(NULLIF(BTRIM(b.status_risiko), ''), 'belum_tersedia') AS status_risiko,
+                       COUNT(*)::integer AS jumlah_batch
+                  FROM batch_stok b
+                 WHERE b.status_aktif IS TRUE
+                   AND b.sisa_akhir > 0
+                   AND COALESCE(b.status_retur, '') NOT IN ('sudah_diretur', 'dibuang')
+                 GROUP BY COALESCE(NULLIF(BTRIM(b.status_risiko), ''), 'belum_tersedia')
+           )
+           SELECT status_risiko,
+                     jumlah_batch,
+                     ROUND(jumlah_batch * 100.0 / NULLIF(SUM(jumlah_batch) OVER (), 0), 2) AS persentase
+                FROM hitungan
+               ORDER BY jumlah_batch DESC, status_risiko ASC`
+        ),
+      ]);
+      return {
+        ...(rows[0] || {}),
+        penjualan_per_kategori: penjualanPerKategori,
+        penjualan_12_bulan: penjualan12Bulan,
+        distribusi_status_risiko: distribusiStatusRisiko,
+      };
     },
     async buatBanyakBatch(barisList, userId = null) {
       const hasil = [];
@@ -467,6 +628,113 @@ function buatRepo(exec, pool) {
          VALUES ($1, $2, $3, $4, $5)`,
         [rec.batch_id, rec.skor_risiko, rec.status, JSON.stringify(rec.input_features ?? null), JSON.stringify(rec.response_raw ?? null)]
       );
+    },
+
+    // ---- Catatan Harian Kalender ----
+    async daftarCatatanKalender({ tanggal, bulan_awal, bulan_akhir, kategori } = {}) {
+      const where = [];
+      const params = [];
+      if (tanggal) {
+        params.push(tanggal);
+        where.push(`c.tanggal = ${p(params.length)}::date`);
+      }
+      if (bulan_awal) {
+        params.push(`${bulan_awal}-01`);
+        where.push(`c.tanggal >= ${p(params.length)}::date`);
+      }
+      if (bulan_akhir) {
+        params.push(`${bulan_akhir}-01`);
+        where.push(`c.tanggal < (${p(params.length)}::date + INTERVAL '1 month')`);
+      }
+      if (kategori) {
+        params.push(kategori);
+        where.push(`c.kategori = ${p(params.length)}`);
+      }
+      return q(
+        `SELECT c.id,
+                TO_CHAR(c.tanggal, 'YYYY-MM-DD') AS tanggal,
+                c.teks,
+                c.kategori,
+                c.selesai,
+                c.user_id,
+                COALESCE(u.nama, 'Petugas Apotek') AS petugas,
+                c.created_at,
+                c.updated_at
+           FROM catatan_kalender c
+           LEFT JOIN pengguna u ON u.id = c.user_id
+          ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+          ORDER BY c.tanggal ASC, c.created_at DESC, c.id DESC`,
+        params
+      );
+    },
+    async ambilCatatanKalender(id) {
+      const rows = await q(
+        `SELECT c.id,
+                TO_CHAR(c.tanggal, 'YYYY-MM-DD') AS tanggal,
+                c.teks,
+                c.kategori,
+                c.selesai,
+                c.user_id,
+                COALESCE(u.nama, 'Petugas Apotek') AS petugas,
+                c.created_at,
+                c.updated_at
+           FROM catatan_kalender c
+           LEFT JOIN pengguna u ON u.id = c.user_id
+          WHERE c.id = $1`,
+        [id]
+      );
+      return rows[0] || null;
+    },
+    async buatCatatanKalender(rec) {
+      const rows = await q(
+        `INSERT INTO catatan_kalender (tanggal, teks, kategori, selesai, user_id)
+         VALUES ($1::date, $2, $3, $4, $5)
+         RETURNING id,
+                   TO_CHAR(tanggal, 'YYYY-MM-DD') AS tanggal,
+                   teks,
+                   kategori,
+                   selesai,
+                   user_id,
+                   COALESCE((SELECT u.nama FROM pengguna u WHERE u.id = catatan_kalender.user_id), 'Petugas Apotek') AS petugas,
+                   created_at,
+                   updated_at`,
+        [rec.tanggal, rec.teks, rec.kategori || 'merah', Boolean(rec.selesai), rec.user_id ?? null]
+      );
+      return rows[0];
+    },
+    async perbaruiCatatanKalender(id, patch) {
+      const entri = Object.entries(patch)
+        .filter(([k]) => Object.prototype.hasOwnProperty.call(PETA_KOLOM_CATATAN, k))
+        .map(([k, v]) => [PETA_KOLOM_CATATAN[k], v]);
+      if (!entri.length) return repo.ambilCatatanKalender(id);
+      const set = entri
+        .map(([col], i) => (col === 'tanggal' ? `${col} = ${p(i + 2)}::date` : `${col} = ${p(i + 2)}`))
+        .join(', ');
+      const rows = await q(
+        `UPDATE catatan_kalender
+            SET ${set}, updated_at = NOW()
+          WHERE id = $1
+          RETURNING id,
+                    TO_CHAR(tanggal, 'YYYY-MM-DD') AS tanggal,
+                    teks,
+                    kategori,
+                    selesai,
+                    user_id,
+                    COALESCE((SELECT u.nama FROM pengguna u WHERE u.id = catatan_kalender.user_id), 'Petugas Apotek') AS petugas,
+                    created_at,
+                    updated_at`,
+        [id, ...entri.map(([, v]) => v)]
+      );
+      return rows[0] || null;
+    },
+    async hapusCatatanKalender(id) {
+      const rows = await q(
+        `DELETE FROM catatan_kalender
+          WHERE id = $1
+          RETURNING id, TO_CHAR(tanggal, 'YYYY-MM-DD') AS tanggal, teks, kategori, selesai`,
+        [id]
+      );
+      return rows[0] || null;
     },
 
     // ---- Generator ID VARCHAR Atomik ----

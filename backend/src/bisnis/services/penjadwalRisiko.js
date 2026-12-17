@@ -52,6 +52,7 @@ function buatPenjadwalRisiko({
   risiko,
   konfigurasi,
   logger = console,
+  onSelesai = null,
   sekarangFn = () => new Date(),
   setTimer = setTimeout,
   clearTimer = clearTimeout,
@@ -79,7 +80,8 @@ function buatPenjadwalRisiko({
       timer = null;
       berikutnyaPada = null;
       try {
-        await risiko.jalankanPembaruanMalam({ pemicu: 'jadwal_malam' });
+        const hasil = await risiko.jalankanPembaruanMalam({ pemicu: 'jadwal_malam' });
+        if (typeof onSelesai === 'function') onSelesai(hasil);
       } catch (e) {
         logger.error(`[risiko:jadwal] gagal menjalankan pembaruan malam: ${e && e.message}`);
       } finally {

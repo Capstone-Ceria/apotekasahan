@@ -1,0 +1,107 @@
+{
+  "endpoint": "GET /api/v1/dashboard/analitik",
+  "akses": "admin",
+  "catatan": "Analitik persediaan, risiko batch, kedaluwarsa, omzet kategori, dan tren penjualan 12 bulan untuk periode bulan YYYY-MM terpilih.",
+  "contoh": [
+    {
+      "skenario": "Berhasil memuat analitik bulanan (admin)",
+      "request": {
+        "method": "GET",
+        "url": "/api/v1/dashboard/analitik?bulan=2026-10",
+        "headers": {
+          "Authorization": "Bearer <token-admin>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "sukses": true,
+          "pesan": "Analitik bulanan berhasil dimuat",
+          "data": {
+            "bulan": "2026-10",
+            "nilai_persediaan_aktif": 185420000,
+            "jumlah_batch_berisiko": 5,
+            "nilai_stok_berisiko": 2850000,
+            "nilai_stok_kedaluwarsa": 825000,
+            "omzet_penjualan": 14250000,
+            "penjualan_per_kategori": [
+              { "kategori": "Antibiotik", "total_penjualan": 8000000 },
+              { "kategori": "Analgesik", "total_penjualan": 6250000 }
+            ],
+            "penjualan_12_bulan": [
+              { "bulan": "2025-11", "total_penjualan": 420 },
+              { "bulan": "2025-12", "total_penjualan": 510 },
+              { "bulan": "2026-01", "total_penjualan": 485 },
+              { "bulan": "2026-02", "total_penjualan": 460 },
+              { "bulan": "2026-03", "total_penjualan": 530 },
+              { "bulan": "2026-04", "total_penjualan": 495 },
+              { "bulan": "2026-05", "total_penjualan": 520 },
+              { "bulan": "2026-06", "total_penjualan": 505 },
+              { "bulan": "2026-07", "total_penjualan": 540 },
+              { "bulan": "2026-08", "total_penjualan": 560 },
+              { "bulan": "2026-09", "total_penjualan": 590 },
+              { "bulan": "2026-10", "total_penjualan": 615 }
+            ],
+            "distribusi_status_risiko": [
+              { "status_risiko": "tinggi", "jumlah_batch": 10, "persentase": 50 },
+              { "status_risiko": "sedang", "jumlah_batch": 6, "persentase": 30 },
+              { "status_risiko": "rendah", "jumlah_batch": 4, "persentase": 20 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "skenario": "Format bulan tidak valid (400)",
+      "request": {
+        "method": "GET",
+        "url": "/api/v1/dashboard/analitik?bulan=2026-13",
+        "headers": {
+          "Authorization": "Bearer <token-admin>"
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "sukses": false,
+          "pesan": "Format bulan harus YYYY-MM",
+          "error_kode": "ERR_VALIDASI",
+          "detail": [{ "field": "bulan", "pesan": "Pilih bulan yang valid" }]
+        }
+      }
+    },
+    {
+      "skenario": "Ditolak untuk karyawan (403)",
+      "request": {
+        "method": "GET",
+        "url": "/api/v1/dashboard/analitik?bulan=2026-10",
+        "headers": {
+          "Authorization": "Bearer <token-karyawan>"
+        }
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "sukses": false,
+          "pesan": "Hanya admin yang boleh mengakses fitur ini",
+          "error_kode": "AUTH_FORBIDDEN"
+        }
+      }
+    },
+    {
+      "skenario": "Tanpa login (401)",
+      "request": {
+        "method": "GET",
+        "url": "/api/v1/dashboard/analitik?bulan=2026-10"
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "sukses": false,
+          "pesan": "Sesi tidak valid, silakan login ulang",
+          "error_kode": "AUTH_REQUIRED"
+        }
+      }
+    }
+  ]
+}

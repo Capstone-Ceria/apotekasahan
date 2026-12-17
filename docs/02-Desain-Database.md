@@ -438,6 +438,7 @@ npm run db:migrate:supabase
 | `001_tabel_pendukung.sql` | Membuat `pengguna`, `pengaturan`, `penyesuaian_stok`, `pembuangan_batch`, `riwayat_inferensi` + RLS |
 | `002_ekstensi_tabel_eksisting.sql` | Menambah kolom (+) dan index ke tabel data utama |
 | `003_seed_dan_backfill.sql` | Mengisi pengaturan awal dan mengisi kolom turunan untuk data yang sudah ada |
+| `004_catatan_kalender.sql` | Membuat tabel `catatan_kalender` untuk catatan harian kalender lintas shift + RLS |
 
 Semua migrasi **aditif dan idempoten** (`IF NOT EXISTS`, `ON CONFLICT DO NOTHING`), tidak menghapus atau mengubah data dataset. File yang sudah dijalankan dicatat di tabel `_migrasi_supabase`, dan setiap file berjalan dalam satu transaksi. Perubahan skema berikutnya dibuat sebagai file baru (`004_...`), bukan mengedit file lama.
 
@@ -460,3 +461,4 @@ DDL lengkap tabel pendukung dan perluasan kolom ada di file migrasi:
 - [`backend/db/migrations-supabase/001_tabel_pendukung.sql`](../backend/db/migrations-supabase/001_tabel_pendukung.sql)
 - [`backend/db/migrations-supabase/002_ekstensi_tabel_eksisting.sql`](../backend/db/migrations-supabase/002_ekstensi_tabel_eksisting.sql)
 - [`backend/db/migrations-supabase/003_seed_dan_backfill.sql`](../backend/db/migrations-supabase/003_seed_dan_backfill.sql)
+- [`backend/db/migrations-supabase/004_catatan_kalender.sql`](../backend/db/migrations-supabase/004_catatan_kalender.sql)

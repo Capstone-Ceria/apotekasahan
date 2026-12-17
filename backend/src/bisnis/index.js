@@ -7,6 +7,7 @@ const { buatLayananBatchMasuk } = require('./services/batchMasuk');
 const { buatLayananPenyesuaian } = require('./services/penyesuaianStok');
 const { buatLayananTindakanStok } = require('./services/tindakanStok');
 const { buatLayananLaporan } = require('./services/laporan');
+const { buatLayananCatatanKalender } = require('./services/catatanKalender');
 
 /**
  * Pintu masuk modul logika bisnis SIMAAF.
@@ -43,6 +44,7 @@ function buatBisnis({ repo, prediksi, konfigurasi, logger = console, jalankanLat
   ctx.penyesuaian = buatLayananPenyesuaian(ctx);
   ctx.tindakanStok = buatLayananTindakanStok(ctx);
   ctx.laporan = buatLayananLaporan(ctx);
+  ctx.catatanKalender = buatLayananCatatanKalender(ctx);
 
   return {
     konfigurasi: ctx.konfigurasi,
@@ -52,6 +54,7 @@ function buatBisnis({ repo, prediksi, konfigurasi, logger = console, jalankanLat
     penyesuaian: ctx.penyesuaian,
     tindakanStok: ctx.tindakanStok,
     laporan: ctx.laporan,
+    catatanKalender: ctx.catatanKalender,
   };
 }
 

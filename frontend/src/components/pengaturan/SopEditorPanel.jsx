@@ -19,6 +19,7 @@ export function SopEditorPanel({
   setNewSopStepText,
   onSaveSop,
   onResetSop,
+  readOnly = false,
 }) {
   const handleMoveSop = (index, delta) => {
     const targetIdx = index + delta;
@@ -34,6 +35,11 @@ export function SopEditorPanel({
         <p className="text-xs font-extrabold text-slate-900">
           SOP Retur &amp; Pengawasan ({namaApotek})
         </p>
+        {readOnly ? (
+          <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
+            Hanya Baca (Ditetapkan Pemilik)
+          </span>
+        ) : (
         <div className="flex items-center gap-1.5">
           {isEditingSop ? (
             <>
@@ -66,9 +72,10 @@ export function SopEditorPanel({
             </button>
           )}
         </div>
+        )}
       </div>
 
-      {isEditingSop ? (
+      {isEditingSop && !readOnly ? (
         <div className="space-y-2.5">
           <div className="space-y-2">
             {sopSteps.map((step, idx) => (

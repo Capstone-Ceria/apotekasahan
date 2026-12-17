@@ -231,15 +231,6 @@ test(`performa domain (1.400 batch dummy): tiap fungsi < ${BATAS_MS} ms`, (t) =>
   catatan.push(rNotif);
   assert.equal(new Set(rNotif.hasil.map((n) => n.batch_id)).size, rNotif.hasil.length);
 
-  const rDash = ukurSync('domain.inventori.ringkasanDashboard', () =>
-    inventori.ringkasanDashboard(batches, rPengingatBatch.hasil, pengaturan, K)
-  );
-  catatan.push(rDash);
-
-  // Konsistensi TC-DSH-001 pada skala 1.400 batch
-  assert.equal(rDash.hasil.total_nilai_persediaan, rTabel.hasil.agregasi.total_nilai);
-  assert.equal(rDash.hasil.total_batch_aktif, rTabel.hasil.meta.total_data);
-
   for (const c of catatan) {
     t.diagnostic(`[PERFORMA DOMAIN] ${c.nama}: ${c.durasiMs} ms (batas < ${BATAS_MS} ms)`);
     assert.ok(c.durasiMs < BATAS_MS, `${c.nama} memakan waktu ${c.durasiMs} ms (melebihi batas ${BATAS_MS} ms)`);
@@ -273,14 +264,11 @@ test(`performa layanan/services (1.400 batch dummy via repo memori): tiap fungsi
   );
   catatan.push(rNotif);
 
-  const rDash = await ukurAsync('services.laporan.ringkasanDashboard', () =>
-    bisnis.laporan.ringkasanDashboard()
+  const rAnalitik = await ukurAsync('services.laporan.ringkasanAnalitikBulanan', () =>
+    bisnis.laporan.ringkasanAnalitikBulanan({ bulan: '2026-10' })
   );
-  catatan.push(rDash);
-
-  // Verifikasi konsistensi nilai dashboard == tabel inventori pada 1.400 batch
-  assert.equal(rDash.hasil.total_nilai_persediaan, rTabel.hasil.agregasi.total_nilai);
-  assert.equal(rDash.hasil.total_batch_aktif, rTabel.hasil.meta.total_data);
+  catatan.push(rAnalitik);
+  assert.equal(rAnalitik.hasil.penjualan_12_bulan.length, 12);
 
   const rUbahAturan = await ukurAsync('services.pengaturan.ubahAturanRetur (dist D01)', () =>
     bisnis.pengaturan.ubahAturanRetur('D01', { bulan_sebelum_kedaluwarsa: 3, keterangan: 'Uji performa' })

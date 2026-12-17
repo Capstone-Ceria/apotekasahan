@@ -11,7 +11,7 @@ import {
 } from './mockData';
 import { buatLiveApi } from './liveApi';
 
-export const USE_MOCK = String(import.meta.env.VITE_USE_MOCK ?? 'true').toLowerCase() === 'true';
+export const USE_MOCK = String(import.meta.env.VITE_USE_MOCK ?? 'false').toLowerCase() === 'true';
 
 // Helper storage lokal agar interaksi (tambah batch, ubah stok, ubah aturan) tetap tersimpan saat refresh
 const STORAGE_KEYS = {
@@ -24,6 +24,21 @@ const STORAGE_KEYS = {
   PROFILE: 'simaaf_profile',
   KATEGORI: 'simaaf_kategori',
   SOP: 'simaaf_sop_steps',
+  KARYAWAN_SETTINGS_ACCESS: 'simaaf_karyawan_settings_access',
+  CALENDAR_NOTES: 'simaaf_calendar_notes',
+};
+
+export const DEFAULT_KARYAWAN_SETTINGS_ACCESS = {
+  identitas: false,
+  legalitas: false,
+  dokumen: false,
+  operasional: false,
+  rekanan: false,
+  kategori: false,
+  preferensi: true,
+  ai: true,
+  cadangan: false,
+  bantuan: true,
 };
 
 export const DEFAULT_SOP_STEPS = [
@@ -36,7 +51,7 @@ export const DEFAULT_SOP_STEPS = [
 
 export const DEFAULT_PROFILE = {
   nama_apotek: 'Apotek Asahan Farma',
-  pimpinan: 'Ibu Anni (Komisaris)',
+  pimpinan: 'Pemilik Apotek',
   apoteker_pj: 'apt. Nurul Hasanah, S.Farm',
   sipa: '19930412/SIPA_1208/2022/2041',
   sia: '503/SIA/042/DPMPTSP/2021',
@@ -78,8 +93,22 @@ function setStorage(key, value) {
   }
 }
 
-// Inisialisasi data awal jika storage kosong
-if (!localStorage.getItem(STORAGE_KEYS.BATCHES)) {
+function sanitizeActorName(name) {
+  if (typeof name !== 'string' || !name.trim()) return name;
+  return /anni|komisaris/i.test(name) ? 'Pemilik Apotek' : name;
+}
+
+function sanitizeLogList(list) {
+  return Array.isArray(list)
+    ? list.map((item) => ({
+        ...item,
+        petugas: sanitizeActorName(item?.petugas),
+      }))
+    : [];
+}
+
+// Inisialisasi data awal hanya saat mode simulasi lokal (USE_MOCK=true)
+if (USE_MOCK && !localStorage.getItem(STORAGE_KEYS.BATCHES)) {
   setStorage(STORAGE_KEYS.BATCHES, INITIAL_BATCHES);
   setStorage(STORAGE_KEYS.SETTINGS, INITIAL_SETTINGS);
   setStorage(STORAGE_KEYS.DISTRIBUTORS, DISTRIBUTORS);
@@ -149,16 +178,16 @@ export function normalizeBatchForDate(batch, refDate) {
 const mockApi = {
   // Autentikasi
   async login(email, password) {
-    await new Promise((r) => setTimeout(r, 400)); // simulasi delay jaringan
+    await new Promise((r) => setTimeout(r, 400));
     if (email === 'admin@apotek.local' && password === 'admin123') {
-      const user = { id: 1, nama: 'Ibu Anni (Komisaris)', email, role: 'admin' };
-      localStorage.setItem('simaaf_token', 'mock-jwt-admin-token');
+      const user = { id: 1, nama: 'Pemilik Apotek', email, role: 'admin' };
+      localStorage.setItem('simaaf_token', 'simulasi-token-admin');
       localStorage.setItem('simaaf_user', JSON.stringify(user));
       return { sukses: true, data: user };
     }
     if (email === 'karyawan@apotek.local' && password === 'karyawan123') {
       const user = { id: 2, nama: 'Karyawan Shift Apotek', email, role: 'karyawan' };
-      localStorage.setItem('simaaf_token', 'mock-jwt-karyawan-token');
+      localStorage.setItem('simaaf_token', 'simulasi-token-karyawan');
       localStorage.setItem('simaaf_user', JSON.stringify(user));
       return { sukses: true, data: user };
     }
@@ -168,7 +197,9 @@ const mockApi = {
   getCurrentUser() {
     try {
       const raw = localStorage.getItem('simaaf_user');
-      return raw ? JSON.parse(raw) : null;
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed ? { ...parsed, nama: sanitizeActorName(parsed.nama) } : null;
     } catch {
       return null;
     }
@@ -184,6 +215,21 @@ const mockApi = {
     return INITIAL_OBAT;
   },
 
+  async createObat(newObat) {
+    const created = {
+      id: Date.now(),
+      kode_obat: `OBT${String(INITIAL_OBAT.length + 1).padStart(3, '0')}`,
+      nama_obat: newObat.nama_obat || newObat.nama,
+      kategori: newObat.kategori || 'Umum',
+      satuan: newObat.satuan || 'strip',
+      harga_beli_ref: Number(newObat.harga_beli_ref ?? 0),
+      perlu_resep: Boolean(newObat.perlu_resep),
+      stok_minimum: Number(newObat.stok_minimum ?? 10),
+      distributor_id: newObat.distributor_id || DISTRIBUTORS[0]?.id,
+    };
+    return { sukses: true, data: created };
+  },
+
   async getDistributors() {
     return getStorage(STORAGE_KEYS.DISTRIBUTORS, DISTRIBUTORS);
   },
@@ -196,7 +242,6 @@ const mockApi = {
       normalizeBatchForDate(b, settings.tanggal_acuan)
     );
 
-    // Filter search
     if (filters.search) {
       const q = filters.search.toLowerCase();
       list = list.filter(
@@ -206,12 +251,10 @@ const mockApi = {
       );
     }
 
-    // Filter distributor
     if (filters.distributor_id) {
       list = list.filter((b) => b.distributor_id === Number(filters.distributor_id));
     }
 
-    // Filter status risiko
     if (filters.status_risiko && filters.status_risiko !== 'semua') {
       list = list.filter((b) => {
         if (filters.status_risiko === 'tinggi' && b.status_retur === 'lewat_batas') return false;
@@ -219,7 +262,6 @@ const mockApi = {
       });
     }
 
-    // Filter status retur
     if (filters.status_retur && filters.status_retur !== 'semua') {
       list = list.filter((b) => b.status_retur === filters.status_retur);
     }
@@ -598,11 +640,11 @@ const mockApi = {
   },
 
   async getRiwayatRetur() {
-    return getStorage(STORAGE_KEYS.RETURNS, []);
+    return sanitizeLogList(getStorage(STORAGE_KEYS.RETURNS, []));
   },
 
   async getRiwayatDibuang() {
-    return getStorage(STORAGE_KEYS.DISPOSALS, []);
+    return sanitizeLogList(getStorage(STORAGE_KEYS.DISPOSALS, []));
   },
 
   // Penyesuaian stok (stock opname)
@@ -618,13 +660,11 @@ const mockApi = {
     const jumlahSebelum = targetBatch.jumlah_saat_ini;
     const selisih = jumlahSesudah - jumlahSebelum;
 
-    // Update stok batch
     targetBatch.jumlah_saat_ini = jumlahSesudah;
     targetBatch.nilai_total = jumlahSesudah * targetBatch.harga_beli_satuan;
     batches[batchIndex] = targetBatch;
     setStorage(STORAGE_KEYS.BATCHES, batches);
 
-    // Tambah riwayat log
     const newLog = {
       id: Date.now(),
       batch_id: targetBatch.id,
@@ -767,54 +807,136 @@ const mockApi = {
   },
 
   async getRiwayatPenyesuaian() {
-    return getStorage(STORAGE_KEYS.LOGS, INITIAL_STOCK_LOGS);
+    return sanitizeLogList(getStorage(STORAGE_KEYS.LOGS, INITIAL_STOCK_LOGS));
   },
 
-  // Ringkasan dashboard
-  async getDashboardSummary() {
-    await new Promise((r) => setTimeout(r, 200));
-    const settings = getStorage(STORAGE_KEYS.SETTINGS, INITIAL_SETTINGS);
-    const batches = getStorage(STORAGE_KEYS.BATCHES, INITIAL_BATCHES)
-      .filter(isBatchActive)
-      .map((b) => normalizeBatchForDate(b, settings.tanggal_acuan));
-
-    let totalNilaiPersediaan = 0;
-    let totalNilaiBerisiko = 0;
-    let batchBerisikoTinggi = 0;
-    const distributorRiskMap = {};
-
-    batches.forEach((b) => {
-      totalNilaiPersediaan += b.nilai_total;
-      if (b.status_risiko === 'tinggi' || b.status_retur === 'lewat_batas') {
-        totalNilaiBerisiko += b.nilai_total;
-        batchBerisikoTinggi++;
-
-        if (!distributorRiskMap[b.nama_distributor]) {
-          distributorRiskMap[b.nama_distributor] = {
-            nama: b.nama_distributor,
-            nilai: 0,
-            batch_count: 0
-          };
-        }
-        distributorRiskMap[b.nama_distributor].nilai += b.nilai_total;
-        distributorRiskMap[b.nama_distributor].batch_count++;
-      }
-    });
-
-    const distributorRiskList = Object.values(distributorRiskMap).sort((a, b) => b.nilai - a.nilai);
+  // Analitik bulanan dashboard
+  async getDashboardAnalytics(bulan) {
+    await new Promise((r) => setTimeout(r, 150));
+    const [tahun, nomorBulan] = bulan.split('-').map(Number);
+    const awalBulan = `${bulan}-01`;
+    const akhirBulan = new Date(Date.UTC(tahun, nomorBulan, 1)).toISOString().slice(0, 10);
+    const batches = getStorage(STORAGE_KEYS.BATCHES, INITIAL_BATCHES);
+    const activeBatches = batches.filter(isBatchActive);
+    const hargaObat = new Map(INITIAL_OBAT.map((obat) => [
+      String(obat.id),
+      Number(obat.harga_beli_ref ?? obat.harga_jual),
+    ]));
+    const nilaiStok = (list) => {
+      const values = list.map((batch) => {
+        const jumlah = Number(batch.jumlah_saat_ini || 0);
+        const harga = hargaObat.get(String(batch.obat_id));
+        if (jumlah > 0 && !Number.isFinite(harga)) return null;
+        return jumlah * (harga || 0);
+      });
+      return values.includes(null) ? null : values.reduce((total, value) => total + value, 0);
+    };
+    const dalamBulan = (date) => {
+      const iso = String(date || '').slice(0, 10);
+      return iso >= awalBulan && iso < akhirBulan;
+    };
+    const riskBatches = activeBatches.filter((batch) =>
+      Number(batch.jumlah_saat_ini) > 0 &&
+      dalamBulan(batch.tanggal_kedaluwarsa) &&
+      (batch.status_risiko === 'tinggi' || batch.status_retur === 'lewat_batas')
+    );
+    const penjualanPerBulan = new Map();
+    for (let offset = 11; offset >= 0; offset -= 1) {
+      const tanggalBulan = new Date(Date.UTC(tahun, nomorBulan - 1 - offset, 1));
+      const tahunBulan = tanggalBulan.getUTCFullYear();
+      const angkaBulan = String(tanggalBulan.getUTCMonth() + 1).padStart(2, '0');
+      penjualanPerBulan.set(`${tahunBulan}-${angkaBulan}`, 0);
+    }
+    const penjualan_12_bulan = [...penjualanPerBulan.entries()].map(([periode, total_penjualan]) => ({
+      bulan: periode,
+      total_penjualan,
+    }));
+    const hitunganStatusRisiko = new Map();
+    for (const batch of activeBatches) {
+      const status = String(batch.status_risiko || '').trim() || 'belum_tersedia';
+      hitunganStatusRisiko.set(status, (hitunganStatusRisiko.get(status) || 0) + 1);
+    }
+    const totalBatch = activeBatches.length;
+    const distribusi_status_risiko = [...hitunganStatusRisiko.entries()]
+      .map(([status_risiko, jumlah_batch]) => ({
+        status_risiko,
+        jumlah_batch,
+        persentase: totalBatch ? Number(((jumlah_batch / totalBatch) * 100).toFixed(2)) : 0,
+      }))
+      .sort((a, b) => b.jumlah_batch - a.jumlah_batch || a.status_risiko.localeCompare(b.status_risiko));
+    const expiredBatches = activeBatches.filter((batch) =>
+      Number(batch.jumlah_saat_ini) > 0 &&
+      dalamBulan(batch.tanggal_kedaluwarsa) &&
+      batch.batas_retur &&
+      batch.batas_retur < batch.tanggal_kedaluwarsa
+    );
 
     return {
-      sukses: true,
-      data: {
-        tanggal_acuan: settings.tanggal_acuan,
-        total_nilai_persediaan: totalNilaiPersediaan,
-        total_batch_aktif: batches.length,
-        jumlah_batch_berisiko: batchBerisikoTinggi,
-        total_nilai_berisiko: totalNilaiBerisiko,
-        persentase_berisiko: totalNilaiPersediaan > 0 ? ((totalNilaiBerisiko / totalNilaiPersediaan) * 100).toFixed(1) : 0,
-        distributor_terancam: distributorRiskList.slice(0, 4),
-      }
+      bulan,
+      nilai_persediaan_aktif: nilaiStok(activeBatches),
+      jumlah_batch_berisiko: riskBatches.length,
+      nilai_stok_berisiko: nilaiStok(riskBatches),
+      nilai_stok_kedaluwarsa: nilaiStok(expiredBatches),
+      omzet_penjualan: null,
+      penjualan_per_kategori: [],
+      penjualan_12_bulan,
+      distribusi_status_risiko,
     };
+  },
+
+  async getCalendarNotes(params = {}) {
+    const saved = getStorage(STORAGE_KEYS.CALENDAR_NOTES, []);
+    let list = Array.isArray(saved) ? saved : [];
+    if (params.tanggal) list = list.filter((n) => n.date === params.tanggal);
+    if (params.kategori) list = list.filter((n) => n.category === params.kategori);
+    return list;
+  },
+
+  async createCalendarNote({ date, text, category = 'merah', done = false }) {
+    const saved = getStorage(STORAGE_KEYS.CALENDAR_NOTES, []);
+    const list = Array.isArray(saved) ? saved : [];
+    const note = {
+      id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      date,
+      text: String(text || '').trim(),
+      category,
+      done: Boolean(done),
+      petugas: 'Petugas Apotek',
+      createdAt: new Date().toISOString(),
+    };
+    const next = [note, ...list];
+    setStorage(STORAGE_KEYS.CALENDAR_NOTES, next);
+    return { sukses: true, data: note };
+  },
+
+  async updateCalendarNote(id, patch = {}) {
+    const saved = getStorage(STORAGE_KEYS.CALENDAR_NOTES, []);
+    const list = Array.isArray(saved) ? saved : [];
+    let updated = null;
+    const next = list.map((n) => {
+      if (String(n.id) !== String(id)) return n;
+      updated = {
+        ...n,
+        ...(patch.date !== undefined ? { date: patch.date } : {}),
+        ...(patch.text !== undefined ? { text: patch.text } : {}),
+        ...(patch.category !== undefined ? { category: patch.category } : {}),
+        ...(patch.done !== undefined ? { done: Boolean(patch.done) } : {}),
+        updatedAt: new Date().toISOString(),
+      };
+      return updated;
+    });
+    setStorage(STORAGE_KEYS.CALENDAR_NOTES, next);
+    return { sukses: true, data: updated };
+  },
+
+  async deleteCalendarNote(id) {
+    const saved = getStorage(STORAGE_KEYS.CALENDAR_NOTES, []);
+    const list = Array.isArray(saved) ? saved : [];
+    setStorage(
+      STORAGE_KEYS.CALENDAR_NOTES,
+      list.filter((n) => String(n.id) !== String(id))
+    );
+    return { sukses: true, data: { id, terhapus: true } };
   },
 
   // Pengaturan operasional
@@ -874,7 +996,8 @@ const mockApi = {
   async getProfile() {
     const stored = getStorage(STORAGE_KEYS.PROFILE, {});
     const { nib: _omit, ...cleaned } = stored || {};
-    return { ...DEFAULT_PROFILE, ...cleaned };
+    const merged = { ...DEFAULT_PROFILE, ...cleaned };
+    return { ...merged, pimpinan: sanitizeActorName(merged.pimpinan) };
   },
 
   async updateProfile(nextProfile) {
@@ -900,6 +1023,33 @@ const mockApi = {
   async saveSopSteps(steps) {
     setStorage(STORAGE_KEYS.SOP, steps);
     return { sukses: true, data: steps };
+  },
+
+  async getKaryawanSettingsAccess() {
+    const stored = getStorage(STORAGE_KEYS.KARYAWAN_SETTINGS_ACCESS, {});
+    return { ...DEFAULT_KARYAWAN_SETTINGS_ACCESS, ...(stored || {}) };
+  },
+
+  async saveKaryawanSettingsAccess(nextAccess) {
+    const merged = { ...DEFAULT_KARYAWAN_SETTINGS_ACCESS, ...(nextAccess || {}) };
+    setStorage(STORAGE_KEYS.KARYAWAN_SETTINGS_ACCESS, merged);
+    return { sukses: true, data: merged };
+  },
+
+  async getRackConfig() {
+    const folders = getStorage('simaaf_rack_folders', null);
+    const batchMap = getStorage('simaaf_batch_folder_map', null);
+    if (!Array.isArray(folders) && !batchMap) return null;
+    return {
+      folders: Array.isArray(folders) ? folders : [],
+      batch_map: batchMap && typeof batchMap === 'object' ? batchMap : {},
+    };
+  },
+
+  async saveRackConfig({ folders, batch_map }) {
+    setStorage('simaaf_rack_folders', Array.isArray(folders) ? folders : []);
+    setStorage('simaaf_batch_folder_map', batch_map && typeof batch_map === 'object' ? batch_map : {});
+    return { sukses: true, data: { folders, batch_map } };
   },
 
   // Daftar notifikasi aktif untuk ikon lonceng pada Header
@@ -986,6 +1136,10 @@ const mockApi = {
         distributors: getStorage(STORAGE_KEYS.DISTRIBUTORS, DISTRIBUTORS),
         kategori: getStorage(STORAGE_KEYS.KATEGORI, DEFAULT_KATEGORI),
         sop_steps: getStorage(STORAGE_KEYS.SOP, DEFAULT_SOP_STEPS),
+        karyawan_settings_access: {
+          ...DEFAULT_KARYAWAN_SETTINGS_ACCESS,
+          ...getStorage(STORAGE_KEYS.KARYAWAN_SETTINGS_ACCESS, {}),
+        },
         batches: getStorage(STORAGE_KEYS.BATCHES, INITIAL_BATCHES),
         logs: getStorage(STORAGE_KEYS.LOGS, INITIAL_STOCK_LOGS),
         return_logs: getStorage(STORAGE_KEYS.RETURNS, []),
@@ -1010,6 +1164,12 @@ const mockApi = {
     }
     if (Array.isArray(payload.kategori)) setStorage(STORAGE_KEYS.KATEGORI, payload.kategori);
     if (Array.isArray(payload.sop_steps)) setStorage(STORAGE_KEYS.SOP, payload.sop_steps);
+    if (payload.karyawan_settings_access && typeof payload.karyawan_settings_access === 'object') {
+      setStorage(STORAGE_KEYS.KARYAWAN_SETTINGS_ACCESS, {
+        ...DEFAULT_KARYAWAN_SETTINGS_ACCESS,
+        ...payload.karyawan_settings_access,
+      });
+    }
     if (Array.isArray(payload.logs)) setStorage(STORAGE_KEYS.LOGS, payload.logs);
     if (Array.isArray(payload.return_logs)) setStorage(STORAGE_KEYS.RETURNS, payload.return_logs);
     if (Array.isArray(payload.disposal_logs)) setStorage(STORAGE_KEYS.DISPOSALS, payload.disposal_logs);
@@ -1018,6 +1178,23 @@ const mockApi = {
       localStorage.setItem('simaaf_privacy_mode', String(payload.privacy_mode));
     }
     return { sukses: true, jumlah_batch: payload.batches.length };
+  },
+
+  async getCacheInfo() {
+    return {
+      backend: 'LocalStorage (Simulasi)',
+      count: Object.keys(STORAGE_KEYS).length,
+      totalBytes: 0,
+      lastSyncedAt: Date.now(),
+    };
+  },
+
+  async clearLocalCache() {
+    return { sukses: true };
+  },
+
+  async forceRefreshAll() {
+    return this.getCacheInfo();
   },
 
   async resetDemoData() {
@@ -1030,10 +1207,16 @@ const mockApi = {
     setStorage(STORAGE_KEYS.PROFILE, DEFAULT_PROFILE);
     setStorage(STORAGE_KEYS.KATEGORI, DEFAULT_KATEGORI);
     setStorage(STORAGE_KEYS.SOP, DEFAULT_SOP_STEPS);
+    setStorage(STORAGE_KEYS.KARYAWAN_SETTINGS_ACCESS, DEFAULT_KARYAWAN_SETTINGS_ACCESS);
     return { sukses: true };
   },
 };
 
-const liveApi = buatLiveApi({ DEFAULT_PROFILE, DEFAULT_KATEGORI, DEFAULT_SOP_STEPS });
+const liveApi = buatLiveApi({
+  DEFAULT_PROFILE,
+  DEFAULT_KATEGORI,
+  DEFAULT_SOP_STEPS,
+  DEFAULT_KARYAWAN_SETTINGS_ACCESS,
+});
 
 export const api = USE_MOCK ? mockApi : liveApi;

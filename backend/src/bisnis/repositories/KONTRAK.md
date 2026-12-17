@@ -14,6 +14,7 @@ Implementasi yang ada:
 | `ambilPengaturan()` | - | objek `{ kunci: nilai }` (nilai string, seperti tabel `pengaturan`) |
 | `simpanPengaturan(obj)` | `{ kunci: nilai }` | - (upsert per kunci) |
 | `ambilDistributor(id)` | id | `{ id, kode, nama, ... }` atau `null` |
+| `buatObat(rec)` | `{ nama_obat, distributor_id, kategori?, satuan?, harga_beli_ref?, perlu_resep?, stok_minimum? }` | baris master obat baru beserta `id` & `kode_obat` |
 | `daftarAturanRetur()` | - | `[{ distributor_id, kode_distributor, nama_distributor, bulan_sebelum_kedaluwarsa (null bila belum diatur), keterangan }]` |
 | `ambilAturanRetur(distributorId)` | id | `{ distributor_id, bulan_sebelum_kedaluwarsa, keterangan }` atau `null` |
 | `simpanAturanRetur(distributorId, { bulan_sebelum_kedaluwarsa, keterangan })` | | baris tersimpan |
@@ -23,6 +24,11 @@ Implementasi yang ada:
 | `catatPenyesuaian(log)` | baris `penyesuaian_stok` | baris + `id`, `created_at` |
 | `daftarPenyesuaian(batchId)` | | `[{ id, tanggal, jumlah_sebelum, jumlah_sesudah, selisih, alasan, petugas }]` |
 | `catatInferensi(rec)` | baris `riwayat_inferensi` | - |
+| `daftarCatatanKalender({ tanggal?, bulan_awal?, bulan_akhir?, kategori? })` | filter opsional | daftar catatan kalender terurut `tanggal ASC, created_at DESC` beserta `petugas` |
+| `ambilCatatanKalender(id)` | integer `id` | baris catatan kalender atau `null` |
+| `buatCatatanKalender(rec)` | `{ tanggal, teks, kategori, selesai, user_id }` | baris catatan baru beserta `id`, `petugas`, `created_at` |
+| `perbaruiCatatanKalender(id, patch)` | `id`, `{ tanggal?, teks?, kategori?, selesai? }` | baris catatan terbarui atau `null` |
+| `hapusCatatanKalender(id)` | integer `id` | ringkasan baris terhapus atau `null` |
 | `buatIdBerikutnya(entitas)` | `'batch' \| 'obat' \| 'distributor'` | 1 string ID VARCHAR berikutnya (`B00001`, `OBT001`, `D01`) berdasarkan ID terakhir di DB |
 | `buatDaftarIdBerikutnya(entitas, jumlah)` | entitas, `jumlah` (`1..10000`) | array `string[]` berisi `jumlah` ID berurutan berikutnya. **Wajib dipanggil di dalam `transaksi(fn)` bersama `INSERT`** agar `pg_advisory_xact_lock` bertahan hingga `COMMIT`. |
 | `transaksi(fn)` | `fn(repoTx)` async | hasil `fn`; rollback kalau `fn` melempar |

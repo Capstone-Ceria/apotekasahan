@@ -11,6 +11,7 @@ const { siapkan } = require('../../test-support/fixture');
 function app() {
   const { bisnis } = siapkan();
   const a = express();
+  a.use(express.json());
   a.use((req, _res, next) => { req.user = { id: 2, role: 'karyawan' }; next(); });
   a.use('/api/v1', buatRouterBisnis({ bisnis }));
   return a;
@@ -68,4 +69,64 @@ test('hari libur: ada untuk 2026, tahun lain ditandai belum tersedia', async () 
   assert.deepEqual(r2.body.data, []);
   assert.equal(r2.body.meta.data_tersedia, false);
   await request(a).get('/api/v1/kalender/hari-libur').expect(400);
+});
+
+test('CRUD /kalender/catatan: tambah, daftar berfilter, ubah, hapus, dan validasi', async () => {
+  const a = app();
+
+  // Validasi input gagal
+  await request(a).post('/api/v1/kalender/catatan').send({ tanggal: '2026-02-30', teks: 'Tanggal mustahil' }).expect(400);
+  await request(a).post('/api/v1/kalender/catatan').send({ tanggal: '2026-11-15', teks: '   ' }).expect(400);
+  await request(a).post('/api/v1/kalender/catatan').send({ tanggal: '2026-11-15', teks: 'Ok', kategori: 'lain' }).expect(400);
+
+  // Tambah dua catatan di bulan berbeda
+  const c1 = await request(a)
+    .post('/api/v1/kalender/catatan')
+    .send({ tanggal: '2026-11-15', teks: 'Konfirmasi pickup retur PBF Dua', kategori: 'pbf' })
+    .expect(201);
+  assert.equal(c1.body.sukses, true);
+  assert.equal(c1.body.data.tanggal, '2026-11-15');
+  assert.equal(c1.body.data.kategori, 'pbf');
+  assert.equal(c1.body.data.selesai, false);
+  assert.equal(c1.body.data.petugas, 'Karyawan');
+
+  const c2 = await request(a)
+    .post('/api/v1/kalender/catatan')
+    .send({ tanggal: '2026-12-01', teks: 'Opname rak antibiotik', kategori: 'opname' })
+    .expect(201);
+
+  // Daftar semua & filter
+  const semua = await request(a).get('/api/v1/kalender/catatan').expect(200);
+  assert.equal(semua.body.data.length, 2);
+  assert.equal(semua.body.meta.total, 2);
+
+  const nov = await request(a).get('/api/v1/kalender/catatan?bulan=2026-11').expect(200);
+  assert.equal(nov.body.data.length, 1);
+  assert.equal(nov.body.data[0].id, c1.body.data.id);
+
+  const opname = await request(a).get('/api/v1/kalender/catatan?kategori=opname').expect(200);
+  assert.equal(opname.body.data.length, 1);
+  assert.equal(opname.body.data[0].id, c2.body.data.id);
+
+  // Ekspor ICS ikut memuat catatan bulan bersangkutan
+  const ics = await request(a).get('/api/v1/kalender/export.ics?bulan=2026-11').expect(200);
+  assert.match(ics.text, /SUMMARY:Catatan Apotek: Konfirmasi pickup retur PBF Dua/);
+
+  // PATCH ubah status selesai & teks
+  await request(a).patch(`/api/v1/kalender/catatan/${c1.body.data.id}`).send({}).expect(400);
+  await request(a).patch('/api/v1/kalender/catatan/99999').send({ selesai: true }).expect(404);
+  const patched = await request(a)
+    .patch(`/api/v1/kalender/catatan/${c1.body.data.id}`)
+    .send({ selesai: true, teks: 'Pickup retur selesai dikonfirmasi' })
+    .expect(200);
+  assert.equal(patched.body.data.selesai, true);
+  assert.equal(patched.body.data.teks, 'Pickup retur selesai dikonfirmasi');
+
+  // DELETE
+  await request(a).delete('/api/v1/kalender/catatan/99999').expect(404);
+  const del = await request(a).delete(`/api/v1/kalender/catatan/${c1.body.data.id}`).expect(200);
+  assert.equal(del.body.data.terhapus, true);
+
+  const sisa = await request(a).get('/api/v1/kalender/catatan').expect(200);
+  assert.equal(sisa.body.data.length, 1);
 });

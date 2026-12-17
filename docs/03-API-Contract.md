@@ -6,9 +6,9 @@
 
 | | |
 |---|---|
-| **Versi Dokumen** | 1.1 |
+| **Versi Dokumen** | 1.2 |
 | **Tanggal Dibuat** | 16 November 2026 |
-| **Terakhir Direvisi** | 19 November 2026 |
+| **Terakhir Direvisi** | 1 Desember 2026 |
 | **Disusun Oleh** | Tim Pengembang A26-CS114 |
 | **Basis URL Utama** | `/api/v1` |
 | **Status** | Acuan Integrasi Frontend & Backend |
@@ -121,7 +121,7 @@ Content-Type: multipart/form-data
     "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
     "pengguna": {
       "id": 1,
-      "nama": "Anni (Komisaris)",
+      "nama": "Pemilik Apotek",
       "email": "admin@apotek.local",
       "role": "admin"
     }
@@ -531,90 +531,62 @@ Endpoint ini mendukung fitur inti aplikasi: memonitor obat yang mendekati batas 
 
 ## BAB 7: ENDPOINT DASHBOARD & ANALISIS (`/api/v1/dashboard`)
 
-### 7.1 Ringkasan Eksekutif (Untuk Pemilik / Bu Anni)
-* **Method & URL:** `GET /api/v1/dashboard/ringkasan`
+### 7.1 Analitik Bulanan
+* **Method & URL:** `GET /api/v1/dashboard/analitik?bulan=YYYY-MM`
 * **Akses:** Admin
-* **Deskripsi:** Mengembalikan metrik agregasi persediaan, nilai uang yang berisiko hangus, dan distributor paling kritis.
+* **Deskripsi:** Mengembalikan empat KPI untuk bulan yang dipilih: nilai persediaan aktif, nilai stok batch berisiko, nilai stok kedaluwarsa yang masih tersisa, dan omzet penjualan. Juga menyertakan rincian omzet per kategori, jumlah unit terjual per bulan untuk 12 bulan hingga bulan terpilih, dan persentase batch per status risiko.
+* **Perhitungan:** Nilai persediaan aktif menjumlahkan `batch_stok.sisa_akhir × obat.harga_beli_ref` untuk batch aktif. Batch berisiko berarti berstatus risiko tinggi atau lewat batas retur, masih memiliki stok, dan tanggal ED berada di bulan terpilih; nilai risikonya memakai rumus stok tersisa dikali `obat.harga_beli_ref`. Stok kedaluwarsa hanya menghitung batch aktif yang masih memiliki stok, tanggal ED di bulan terpilih, dan batas retur sebelum tanggal ED. Omzet memakai jumlah transaksi dikali `obat.harga_beli_ref`. `penjualan_per_kategori` mengelompokkan omzet transaksi berdasarkan `obat.kategori`, diurutkan dari total tertinggi ke terendah. `penjualan_12_bulan` menjumlahkan `transaksi_keluar.jumlah` per bulan, termasuk bulan tanpa transaksi yang dikembalikan dengan total `0`; periodenya berurutan dari 11 bulan sebelum bulan terpilih hingga bulan terpilih. `distribusi_status_risiko` mengelompokkan seluruh batch aktif (`status_aktif = true`, `sisa_akhir > 0`, bukan `sudah_diretur`/`dibuang`) menurut `status_risiko`; nilai kosong masuk sebagai `belum_tersedia`, dan persentase dihitung dari jumlah batch aktif. Nilai uang dikembalikan `null` bila ada harga acuan obat yang belum tersedia, bukan dianggap nol.
 
 **Response 200 OK:**
 ```json
 {
   "sukses": true,
-  "pesan": "Ringkasan dashboard berhasil dimuat",
+  "pesan": "Analitik bulanan berhasil dimuat",
   "data": {
-    "tanggal_acuan": "2026-10-31",
-    "total_nilai_persediaan": 185420000.00,
-    "total_batch_aktif": 342,
-    "jumlah_batch_berisiko_tinggi": 28,
-    "total_nilai_berisiko_hangus": 14250000.00,
-    "persentase_nilai_berisiko": 7.68,
-    "distributor_berisiko_terbanyak": [
-      {
-        "distributor_id": 3,
-        "nama_distributor": "PBF Bina Farma Medan",
-        "jumlah_batch_berisiko": 9,
-        "nilai_berisiko": 5120000.00,
-        "aturan_retur_bulan": 1
-      },
-      {
-        "distributor_id": 5,
-        "nama_distributor": "PBF Merapi Utama Pharma",
-        "jumlah_batch_berisiko": 7,
-        "nilai_berisiko": 3840000.00,
-        "aturan_retur_bulan": 3
-      }
+    "bulan": "2026-11",
+    "nilai_persediaan_aktif": 185420000,
+    "jumlah_batch_berisiko": 5,
+    "nilai_stok_berisiko": 2850000,
+    "nilai_stok_kedaluwarsa": 825000,
+    "omzet_penjualan": 14250000,
+    "penjualan_per_kategori": [
+      { "kategori": "Antibiotik", "total_penjualan": 8000000 },
+      { "kategori": "Analgesik", "total_penjualan": 6250000 }
     ],
-    "tindakan_segera": [
-      {
-        "batch_id": 108,
-        "nama_obat": "Cefixime 100mg Kapsul",
-        "nomor_batch": "CFX-2601",
-        "distributor": "PBF Enseval Putera Megatrading",
-        "nilai_stok": 825000.00,
-        "hari_tersisa_retur": 15,
-        "status": "bisa_diretur"
-      }
+    "penjualan_12_bulan": [
+      { "bulan": "2025-12", "total_penjualan": 0 },
+      { "bulan": "2026-01", "total_penjualan": 15 },
+      { "bulan": "2026-02", "total_penjualan": 0 },
+      { "bulan": "2026-03", "total_penjualan": 0 },
+      { "bulan": "2026-04", "total_penjualan": 0 },
+      { "bulan": "2026-05", "total_penjualan": 0 },
+      { "bulan": "2026-06", "total_penjualan": 0 },
+      { "bulan": "2026-07", "total_penjualan": 0 },
+      { "bulan": "2026-08", "total_penjualan": 0 },
+      { "bulan": "2026-09", "total_penjualan": 0 },
+      { "bulan": "2026-10", "total_penjualan": 0 },
+      { "bulan": "2026-11", "total_penjualan": 0 }
+    ],
+    "distribusi_status_risiko": [
+      { "status_risiko": "tinggi", "jumlah_batch": 10, "persentase": 50.00 },
+      { "status_risiko": "sedang", "jumlah_batch": 6, "persentase": 30.00 },
+      { "status_risiko": "rendah", "jumlah_batch": 4, "persentase": 20.00 }
     ]
   }
 }
 ```
 
----
-
-### 7.2 Temuan & Rekomendasi Data Science
-* **Method & URL:** `GET /api/v1/dashboard/analisis-ds`
-* **Akses:** Admin
-* **Deskripsi:** Mengambil hasil temuan analisis pola kedaluwarsa dan rekomendasi bisnis untuk ditampilkan di tab khusus dashboard.
-
-**Response 200 OK:**
-```json
-{
-  "sukses": true,
-  "pesan": "Hasil analisis data science berhasil dimuat",
-  "data": {
-    "temuan_utama": [
-      "Distributor dengan aturan retur singkat (≤ 1 bulan) menyumbang 62% dari total kerugian obat kedaluwarsa yang tidak sempat diretur.",
-      "Kategori obat antibiotik dan sirup anak memiliki variasi perputaran stok tertinggi antar musim.",
-      "Sebanyak 14 batch obat berisiko terdeteksi memiliki umur kedaluwarsa di bawah 6 bulan sejak pertama kali diterima dari distributor."
-    ],
-    "rekomendasi_aksi": [
-      "Negosiasikan ulang klausul retur minimal 3 bulan sebelum kedaluwarsa untuk distributor PBF Bina Farma Medan.",
-      "Terapkan aturan pemesanan ulang (reorder) dalam kuantitas lebih kecil untuk kelompok obat fast-moving berumur simpan pendek.",
-      "Lakukan audit stok fisik mingguan terfokus pada 28 batch yang memiliki skor risiko di atas 0.75."
-    ]
-  }
-}
-```
+`bulan` wajib berformat `YYYY-MM`; format bulan tidak valid menghasilkan `400 ERR_VALIDASI`.
 
 ---
 
 ## BAB 8: ENDPOINT PENGATURAN SISTEM (`/api/v1/pengaturan`)
 
-Halaman ini hanya boleh diakses oleh Admin (Komisaris).
+Pengelolaan inti diatur oleh Pemilik (`admin`), sedangkan `karyawan` dapat mengakses sub-menu Pengaturan yang diizinkan melalui konfigurasi `Hak Akses Karyawan` (khusus SOP bersifat hanya baca bagi `karyawan`).
 
 ### 8.1 Daftar Pengaturan Aktif
 * **Method & URL:** `GET /api/v1/pengaturan`
-* **Akses:** Admin Saja
+* **Akses:** Semua Pengguna Login (`admin | karyawan`)
 * **Response 200 OK:**
 ```json
 {
@@ -633,7 +605,7 @@ Halaman ini hanya boleh diakses oleh Admin (Komisaris).
 
 ### 8.2 Simpan Perubahan Pengaturan
 * **Method & URL:** `PUT /api/v1/pengaturan`
-* **Akses:** Admin Saja
+* **Akses:** Admin atau Karyawan dengan izin `operasional: true` (dari `/pengaturan/akses-karyawan`)
 * **Request Body:**
 ```json
 {
@@ -656,7 +628,7 @@ Halaman ini hanya boleh diakses oleh Admin (Komisaris).
 
 ### 8.3 Daftar Aturan Retur Per Distributor
 * **Method & URL:** `GET /api/v1/pengaturan/aturan-retur`
-* **Akses:** Admin Saja
+* **Akses:** Semua Pengguna Login (`admin | karyawan`)
 * **Response 200 OK:**
 ```json
 {
@@ -675,7 +647,7 @@ Halaman ini hanya boleh diakses oleh Admin (Komisaris).
       "kode_distributor": "DST-003",
       "nama_distributor": "PBF Bina Farma Medan",
       "bulan_sebelum_kedaluwarsa": 1,
-      "keterangan": "Aturan ketat dari distributor, konfirmasi Bu Anni"
+      "keterangan": "Aturan ketat dari distributor, konfirmasi Pemilik Apotek"
     },
     {
       "distributor_id": 7,
@@ -692,7 +664,7 @@ Halaman ini hanya boleh diakses oleh Admin (Komisaris).
 
 ### 8.4 Ubah Aturan Retur Distributor
 * **Method & URL:** `PUT /api/v1/pengaturan/aturan-retur/:distributor_id`
-* **Akses:** Admin Saja
+* **Akses:** Admin atau Karyawan dengan izin `rekanan: true`
 * **Deskripsi:** Memperbarui aturan retur. Backend akan langsung mengkalkulasi ulang kolom `batas_retur` pada semua batch terkait di database.
 
 **Request Body:**
@@ -718,13 +690,37 @@ Halaman ini hanya boleh diakses oleh Admin (Komisaris).
 
 ---
 
+### 8.5 Pengaturan Hak Akses Menu Karyawan
+* **Method & URL:** `GET /api/v1/pengaturan/akses-karyawan` & `PUT /api/v1/pengaturan/akses-karyawan`
+* **Akses:** `GET` untuk `admin | karyawan`, `PUT` khusus `admin` (Pemilik)
+* **Deskripsi:** Mengambil dan menyimpan izin 10 sub-menu Pengaturan yang dapat dibuka oleh akun `karyawan`. Default: `preferensi`, `ai`, `bantuan` bernilai `true`; selainnya `false`.
+
+**Request/Response `data`:**
+```json
+{
+  "identitas": false,
+  "legalitas": false,
+  "dokumen": false,
+  "operasional": false,
+  "rekanan": false,
+  "kategori": false,
+  "preferensi": true,
+  "ai": true,
+  "cadangan": false,
+  "bantuan": true
+}
+```
+
+---
+
 ## BAB 9: KONTRAK LAYANAN MICROSERVICE AI (FASTAPI)
 
 Bagian ini adalah acuan komunikasi internal antara **Backend Express.js** dan **FastAPI Service (Fachri)**.
 
-### 9.1 Endpoint Prediksi Risiko Batch
-* **Method & URL:** `POST http://fastapi-ai-service/predict-risk`
-* **Headers:** `X-Internal-Secret: <shared_token>`
+### 9.1 Endpoint Prediksi Risiko Batch (Satuan & Massal)
+* **Method & URL (Satuan):** `POST http://fastapi-ai-service/predict-risk`
+* **Method & URL (Massal — dipakai job malam 02:00 WIB):** `POST http://fastapi-ai-service/predict-risk/batch` (menerima `{ "items": [ { "batch_id"?, ...fitur } ] }`, membalas `{ "model_used", "total", "results": [...] }`; backend otomatis jatuh kembali ke `/predict-risk` satuan bila endpoint `/batch` belum tersedia)
+* **Headers:** `X-Internal-Secret: <shared_token>` (diverifikasi bila `INTERNAL_SECRET` diset pada AI service)
 
 **Request Body (Batch Features):**
 ```json
@@ -771,14 +767,32 @@ Bagian ini merangkum titik data tambahan yang saat ini dipakai modul frontend (`
 
 ### 10.1 Impor Multi-Format, Batch Kustom & Opname Massal
 - `POST /api/v1/faktur/ekstraksi`: Mendukung unggah gambar, Excel/CSV, Word (`.docx`), PDF, TXT, dan JSON dengan dukungan header opsional `X-AI-Provider`, `X-AI-Model`, dan `X-AI-Key` bila dikonfigurasi pengguna.
-- `POST /api/v1/faktur/simpan-batch` dan `POST /api/v1/inventori/impor-batch`: Menerima item dengan `obat_id` maupun item baru yang hanya membawa `nama_obat` dan `satuan` hasil impor dokumen apotek lama.
-- `POST /api/v1/penyesuaian-stok/massal`: Menerima daftar penyesuaian stok fisik hasil impor dokumen (memperbarui batch yang sudah ada berdasarkan `batch_id`/`nomor_batch`, atau membuat batch awal baru untuk item yang belum tercatat) beserta pencatatan field `waktu` pada log audit.
+- `POST /api/v1/obat` (`wajibLogin`): Menambahkan master obat baru (`nama_obat`, `distributor_id` opsional, `kategori`, `satuan`, `harga_beli_ref`, `perlu_resep`, `stok_minimum`).
+- `POST /api/v1/batches` (`POST /api/v1/faktur/simpan-batch`): Menerima item dengan `obat_id` maupun item baru yang hanya membawa `nama_obat` (+ opsional `satuan`/`kategori`); backend mencocokkan nama obat (case-insensitive) atau otomatis membuat baris master obat baru dalam transaksi yang sama.
+- `POST /api/v1/penyesuaian-stok/massal`: Menerima daftar penyesuaian stok fisik hasil impor dokumen — memperbarui batch yang sudah ada berdasarkan `batch_id`/`nomor_batch`, atau otomatis membuat obat & batch awal baru jika baris membawa `nama_obat` dan `tanggal_kedaluwarsa` valid (`jumlah_diperbarui`, `jumlah_dibuat`).
 
 ### 10.2 Notifikasi Header & Kalender Operasional
 - `GET /api/v1/pengingat/notifikasi` (atau derivasi dari `/pengingat`): Menyediakan daftar peringatan ringkas untuk dropdown lonceng di header (`id`, `title`, `nama_obat`, `nomor_batch`, `detail`, `tone`, `targetPage`).
-- Catatan / pengingat harian pada halaman Kalender (`{ id, date, text, category, done }`) serta ekspor `.ics` (`GET /api/v1/kalender/ekspor-ics?bulan=YYYY-MM`) dan `.csv`.
+- Catatan / pengingat harian pada halaman Kalender disinkronkan lintas shift melalui tabel `catatan_kalender`:
+  - `GET /api/v1/kalender/catatan` (filter opsional `?tanggal=YYYY-MM-DD`, `?bulan=YYYY-MM` atau `?bulan=11&tahun=2026`, `?kategori=merah|pbf|opname`)
+  - `POST /api/v1/kalender/catatan` (`{ tanggal, teks, kategori, selesai? }`, respons `201 Created`)
+  - `PATCH /api/v1/kalender/catatan/:id` (`{ tanggal?, teks?, kategori?, selesai? }`)
+  - `DELETE /api/v1/kalender/catatan/:id`
+- Ekspor kalender `.ics` (`GET /api/v1/kalender/export.ics` / `GET /api/v1/kalender/ekspor-ics?bulan=YYYY-MM`) dan `.csv` klien.
 
-### 10.3 Pengaturan Profil, Master Kategori, SOP, Folder Rak & Ekspor
-- Profil sarana apotek (`nama_apotek`, `apoteker_pj`, `nib`, `sia`, `sipa`, `alamat`, `telepon`, `whatsapp`, `logo_url`).
-- Pengelolaan master distributor PBF (tambah & hapus), daftar kategori obat (`nama`, `jenis`, `stok_minimum`), folder lokasi rak & pemetaan rak per batch (`lokasi_rak`), serta daftar urutan langkah panduan SOP CDOB (`[{ id, teks }]`).
-- Endpoint ekspor CSV UTF-8 BOM pada daftar batch (`/inventori/ekspor-csv`) dan riwayat opname (`/penyesuaian-stok/ekspor-csv`), serta bundel cadangan/pemulihan JSON pada menu Pengaturan.
+### 10.3 Pengaturan Profil, Master Kategori, SOP, Folder Rak, Cache & Cadangan
+- Profil sarana apotek (`nama_apotek`, `pimpinan`, `apoteker_pj`, `sia`, `sipa`, `alamat`, `telepon`, `whatsapp`, `email`, `jam_operasional`, `catatan_kaki_surat`, `format_no_retur`, `tanda_tangan_apj`, `logo_url`; tanpa atribut `nib`).
+- Pengelolaan master distributor PBF (tambah & hapus), daftar kategori obat (`nama`, `jenis`, `stok_minimum`), folder lokasi rak & pemetaan rak per batch (`GET /api/v1/pengaturan/rak` & `PUT /api/v1/pengaturan/rak` untuk `wajibLogin`, payload `{ folders: Array, batch_map: Object }` tersimpan di kunci `pengaturan.lokasi_rak`), daftar urutan langkah panduan SOP CDOB (`[{ id, teks }]`), serta matriks izin karyawan (`akses-karyawan`).
+- **Cache Penyimpanan Dua Lapis**:
+  - **Backend**: Cache in-memory ber-TTL singkat (`CACHE_TTL_MS`, default 15 detik untuk data dinamis dan 60 detik untuk data master, terisolasi per `role`, ter-bypass bila header `Cache-Control: no-cache` / `X-Bypass-Cache: 1` dikirim, serta terinvalidasi sinkron pada setiap mutasi `POST`/`PUT`/`PATCH`/`DELETE` `2xx` dan pasca pembaruan risiko malam). Header diagnostik: `X-Cache: HIT | MISS | BYPASS` dan `X-Cache-Age`.
+  - **Frontend**: Cache L1 memori + L2 IndexedDB (`simaaf_api_cache_v1`) dengan strategi *Stale-While-Revalidate*, deduplikasi request paralel, isolasi per akun/peran, auto-hapus saat logout/`401`, fallback **mode baca-saja (Read-Only)** saat offline, dan panel manajemen cache di tab **Pengaturan → Cadangan & Data**.
+- Bundel cadangan/pemulihan JSON pada menu Pengaturan mencakup `profile`, `settings`, `distributors`, `kategori`, `sop_steps`, `karyawan_settings_access`, `batches`, `logs`, `return_logs`, dan `disposal_logs`.
+
+### 10.4 Laporan & Audit Lintas Batch, Aksi Batch & Ekspor Dokumen
+- **Audit Terpadu Lintas Batch (`GET /api/v1/penyesuaian-stok`, `GET /api/v1/retur`, `GET /api/v1/pembuangan`)**: Halaman `LaporanAuditPage.jsx` menggabungkan 3 sumber log lintas batch dari backend/mock (`stock_logs`, `return_logs`, `disposal_logs`) dengan filter klien `kategori` (`semua | opname | retur | pemusnahan | penjualan`), `q`, `petugas` (`pemilik | karyawan`), `dampak` (`berkurang | bertambah | tetap`), `dari` (`YYYY-MM-DD`), `sampai` (`YYYY-MM-DD`), serta ringkasan stok aktif dan nilai retur per distributor PBF.
+- **Tindakan Batch Retur, Dibuang & Prioritas Jual**:
+  - `POST /api/v1/retur` & `GET /api/v1/retur`: Memproses pengembalian batch ke PBF (menurunkan stok, menandai `sudah_diretur` jika stok 0) dan mengambil riwayat retur (`nama_distributor`, `jumlah_diretur`, `nilai_retur`, `catatan`, `petugas`, `tanggal`).
+  - `POST /api/v1/batches/:id/buang` & `GET /api/v1/pembuangan`: Mencatat pemusnahan batch kedaluwarsa (`jumlah_dibuang`, `nilai_dibuang`, `alasan`, `petugas`, `tanggal`) dan menandai `status_retur`/`status_batch: "dibuang"` bila stok habis.
+  - `PATCH /api/v1/batches/:id/prioritas-jual`: Menandai batch lewat batas retur yang belum kedaluwarsa (`prioritas_jual: true`) beserta opsional pencatatan unit terjual ke log stok.
+- **Cek Risiko AI (`PrediksiRisiko.jsx`) & Pengaturan (`liveApi.js`)**: Menu `Cek Risiko AI` kini memanggil proxy backend **`POST /api/v1/risiko/simulasi`** (`wajibLogin`) yang meneruskan ke FastAPI (`POST /predict-risk`) dengan `X-Internal-Secret` dari sisi server (atau mengembalikan simulasi stub bertanda `mode_simulasi: true` bila `PREDIKSI_MODE=stub`). Konfigurasi `akses-karyawan` kini tersimpan di tabel `pengaturan` melalui `GET /api/v1/pengaturan/akses-karyawan` (`wajibLogin`) dan `PUT /api/v1/pengaturan/akses-karyawan` (`admin` saja), serta mengendalikan RBAC dinamis untuk `PUT /pengaturan` (`operasional`), `PUT /pengaturan/aturan-retur/:id` + `POST/DELETE /distributor` (`rekanan`), `PUT /pengaturan/profil` (`identitas|legalitas|dokumen`), dan `PUT /pengaturan/kategori` (`kategori`), sedangkan `PUT /pengaturan/sop` tetap khusus `admin`.
+- **Ekspor Dokumen**: Pilihan `CSV` berjalan penuh di browser (`fileTools.js`); format `PDF`, `Word`, `Excel`, `XLSX`, `JSON`, dan `Cetak` disiapkan melalui antarmuka ekspor klien/lanjutan.

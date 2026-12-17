@@ -211,4 +211,62 @@ test('jalankanJobRisikoMalam berjalan mandiri dengan mode memori/stub tanpa erro
   assert.equal(hasil.pemicu, 'cli');
   assert.equal(hasil.diproses, 5);
   assert.equal(hasil.sukses, 5);
+  assert.equal(hasil.dilewati_tanpa_exp, 0);
+});
+
+test('jalankanPembaruanMalam melewati batch tanpa tanggal kedaluwarsa (exp=null) tanpa mencatat galat inferensi dan memakai jalur massal', async () => {
+  let hitungWarmup = 0;
+  let hitungMassal = 0;
+  const prediksiMassal = {
+    nama: 'http',
+    async hangatkan() {
+      hitungWarmup += 1;
+      return true;
+    },
+    async prediksi() {
+      throw new Error('seharusnya memakai jalur massal');
+    },
+    async prediksiMassal(daftar) {
+      hitungMassal += 1;
+      return daftar.map(({ batch }) => ({
+        ok: true,
+        respons: { skor_risiko: batch.id === 'B00001' ? 0.82 : 0.21, kategori_risiko: batch.id === 'B00001' ? 'tinggi' : 'rendah' },
+      }));
+    },
+  };
+
+  const { bisnis, repo } = siapkan({ prediksi: prediksiMassal });
+  // Tambah 1 batch Alat Kesehatan aktif tanpa tanggal kedaluwarsa
+  repo._db().batch.push({
+    id: 'B00099',
+    obat_id: 'OBT001',
+    distributor_id: 'D03',
+    nomor_batch: 'ALKES-01',
+    tanggal_masuk: '2026-01-10',
+    tanggal_kedaluwarsa: null,
+    batas_retur: null,
+    jumlah_awal: 10,
+    jumlah_saat_ini: 5,
+    harga_beli_satuan: '15000.00',
+    status_retur: 'tidak_bisa_diretur',
+    skor_risiko: null,
+    status_risiko: null,
+  });
+
+  const hasil = await bisnis.risiko.jalankanPembaruanMalam({ pemicu: 'jadwal_malam' });
+  assert.equal(hitungWarmup, 1);
+  assert.equal(hitungMassal, 1);
+  assert.equal(hasil.diproses, 6);
+  assert.equal(hasil.sukses, 5);
+  assert.equal(hasil.fallback, 0);
+  assert.equal(hasil.dilewati_tanpa_exp, 1);
+
+  const bAlkes = await repo.ambilBatch('B00099');
+  assert.equal(bAlkes.skor_risiko, null);
+  assert.equal(bAlkes.status_risiko, 'belum_tersedia');
+  assert.equal(bAlkes.keterangan, 'Tanpa tanggal kedaluwarsa');
+
+  // Tidak boleh ada log gagal di riwayat_inferensi untuk batch tanpa ED
+  const logAlkes = repo._db().riwayat_inferensi.filter((l) => l.batch_id === 'B00099');
+  assert.equal(logAlkes.length, 0);
 });

@@ -8,7 +8,7 @@
 | | |
 |---|---|
 | **Penyusun** | Tim Pengembang Capstone Asah 2026 (A26-CS114) |
-| **Ditujukan Untuk** | Ibu Anni (Komisaris) & Karyawan Apotek Asahan Farma |
+| **Ditujukan Untuk** | Pemilik & Karyawan Apotek Asahan Farma |
 | **Versi Panduan** | 1.0 (Edisi Desember 2026) |
 | **Format Akses** | Aplikasi Web (Dapat dibuka via Laptop & Handphone) |
 
@@ -27,7 +27,7 @@ Dengan sistem ini, apotek tidak perlu lagi cemas obat kedaluwarsa terlewat tanpa
 1. Buka browser (Google Chrome atau Safari) di laptop atau handphone Anda.
 2. Masukkan alamat website aplikasi SIMAAF yang telah dibagikan tim pengembang.
 3. Pada halaman login, masukkan akun Anda:
-   - **Untuk Pemilik / Ibu Anni (Admin):**
+   - **Untuk Pemilik (Admin):**
      - Email: `admin@apotek.local`
      - Kata Sandi: `admin123`
    - **Untuk Karyawan Apotek:**
@@ -90,13 +90,13 @@ Jika saat membersihkan rak atau mengecek berkala Anda mendapati ada obat yang bo
    - *Selisih Hitung Rutin*
    - *Lain-lain (Tulis keterangan singkat)*
 7. Klik tombol **"Simpan Hasil Cek Fisik"**.
-8. Catatan stok apotek langsung terbarukan, dan riwayat penyesuaian akan tersimpan rapi beserta nama karyawan yang melakukan perubahan.
+8. Setelah menyimpan hasil opname, seluruh catatan perubahan stok beserta retur PBF dan obat dibuang dapat dipantau lengkap pada menu terpisah **Laporan & Audit**.
 
 ---
 
 ## 5. PANDUAN KHUSUS PEMILIK (DASHBOARD & PENGATURAN)
 
-Fitur ini hanya dapat dibuka oleh akun Ibu Anni (Komisaris / Admin):
+Fitur eksekutif Dashboard serta pengelolaan izin diatur oleh akun Pemilik (Admin), sedangkan Karyawan tetap bisa membuka sub-menu Pengaturan yang diaktifkan melalui **Hak Akses Karyawan**:
 
 ### A. Melihat Ringkasan Keuangan di Dashboard
 - Buka menu **"Dashboard"**.

@@ -188,13 +188,6 @@ test('input kosong/null: dataset kosong [] pada inventori, pengingat, notifikasi
   assert.deepEqual(pengingat.notifikasiHeader(p), []);
   assert.deepEqual(pengingat.saringTipe(p, undefined, null).daftar_item, []);
 
-  const dash = inventori.ringkasanDashboard([], p, pengaturan, K);
-  assert.equal(dash.total_nilai_persediaan, 0);
-  assert.equal(dash.total_batch_aktif, 0);
-  assert.equal(dash.persentase_nilai_berisiko, 0); // tidak boleh NaN (0/0)
-  assert.deepEqual(dash.distributor_berisiko_terbanyak, []);
-  assert.deepEqual(dash.tindakan_segera, []);
-
   assert.equal(pengingat.tglIndo(null), '-');
   assert.equal(pengingat.tglIndo(''), '-');
   assert.equal(pengingat.tglIndo(undefined), '-');
@@ -325,11 +318,11 @@ test('input kosong/null: layanan laporan & risiko.hitungUlang pada repo kosong',
   const t = await bisnis.laporan.tabelInventori();
   assert.deepEqual(t.data, []);
   assert.equal(t.agregasi.total_nilai, 0);
-  const d = await bisnis.laporan.ringkasanDashboard();
-  assert.equal(d.total_nilai_persediaan, 0);
-  assert.equal(d.persentase_nilai_berisiko, 0);
+  const a = await bisnis.laporan.ringkasanAnalitikBulanan({ bulan: '2026-10' });
+  assert.equal(a.nilai_persediaan_aktif, 0);
+  assert.equal(a.jumlah_batch_berisiko, 0);
   const r = await bisnis.risiko.hitungUlang();
-  assert.deepEqual(r, { diproses: 0, sukses: 0, fallback: 0 });
+  assert.deepEqual(r, { diproses: 0, sukses: 0, fallback: 0, dilewati_tanpa_exp: 0 });
 });
 
 // ---------------- http/router.js ----------------
@@ -350,7 +343,7 @@ test('input kosong/null: endpoint HTTP menolak body kosong/null dan aman pada da
   const p = await request(app).get('/api/v1/pengingat').set('X-Peran', 'karyawan').expect(200);
   assert.equal(p.body.data.total_pengingat, 0);
 
-  const d = await request(app).get('/api/v1/dashboard/ringkasan').set('X-Peran', 'admin').expect(200);
-  assert.equal(d.body.data.total_nilai_persediaan, 0);
-  assert.equal(d.body.data.persentase_nilai_berisiko, 0);
+  const d = await request(app).get('/api/v1/dashboard/analitik?bulan=2026-10').set('X-Peran', 'admin').expect(200);
+  assert.equal(d.body.data.nilai_persediaan_aktif, 0);
+  assert.equal(d.body.data.jumlah_batch_berisiko, 0);
 });
