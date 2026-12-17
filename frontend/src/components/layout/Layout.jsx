@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, RefreshCw, WifiOff, X } from 'lucide-react';
+import { Download, RefreshCw, X } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { BottomNav } from './BottomNav';
@@ -16,14 +16,9 @@ export function Layout({
   urgentCount,
   dataVersion = 0,
   logoUrl,
-  onReconnectSync,
 }) {
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [syncingReconnect, setSyncingReconnect] = useState(false);
   const {
-    isOnline,
-    usingOfflineCache,
-    lastCacheSyncAt,
     shouldShowTopNotice,
     needRefresh,
     triggerInstall,
@@ -31,23 +26,6 @@ export function Layout({
     applyUpdate,
     dismissUpdate,
   } = usePwa();
-
-  const formattedSyncTime = lastCacheSyncAt
-    ? new Date(lastCacheSyncAt).toLocaleTimeString('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : null;
-
-  const handleReconnectClick = async () => {
-    if (!onReconnectSync || syncingReconnect) return;
-    setSyncingReconnect(true);
-    try {
-      await onReconnectSync();
-    } finally {
-      setSyncingReconnect(false);
-    }
-  };
 
   return (
     <div className="flex h-[100dvh] w-full max-w-full bg-[#eef5f1] overflow-hidden font-sans relative">
@@ -134,32 +112,6 @@ export function Layout({
                     Nanti
                   </button>
                 </div>
-              </div>
-            )}
-
-            {(!isOnline || usingOfflineCache) && (
-              <div
-                data-testid="offline-cache-banner"
-                className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200/90 text-amber-950 text-xs shadow-2xs"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
-                  <span className="font-medium leading-snug">
-                    <strong className="font-bold">Mode Baca-Saja (Offline)</strong> — Menampilkan data cache terakhir
-                    {formattedSyncTime ? ` (sinkron ${formattedSyncTime})` : ''}. Simpan, retur, &amp; opname memerlukan koneksi online.
-                  </span>
-                </div>
-                {onReconnectSync && (
-                  <button
-                    type="button"
-                    disabled={syncingReconnect}
-                    onClick={handleReconnectClick}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-700 hover:bg-amber-800 disabled:opacity-60 text-white font-bold transition cursor-pointer shrink-0"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${syncingReconnect ? 'animate-spin' : ''}`} />
-                    <span>{syncingReconnect ? 'Menyambungkan...' : 'Coba Hubungkan Ulang'}</span>
-                  </button>
-                )}
               </div>
             )}
 

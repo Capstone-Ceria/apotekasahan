@@ -43,10 +43,8 @@ function buatLayananBatchMasuk(ctx) {
     }
     const jumlah = Number(item.jumlah);
     if (!Number.isInteger(jumlah) || jumlah <= 0) detail.push({ field: f('jumlah'), pesan: 'Jumlah harus bilangan bulat lebih dari 0' });
-    const hargaKosong = item.harga_beli_satuan === null || item.harga_beli_satuan === undefined || String(item.harga_beli_satuan).trim() === '';
     const harga = Number(item.harga_beli_satuan);
-    if (hargaKosong) detail.push({ field: f('harga_beli_satuan'), pesan: 'Harga beli wajib diisi' });
-    else if (!Number.isFinite(harga) || harga < 0) detail.push({ field: f('harga_beli_satuan'), pesan: 'Harga beli harus angka dan tidak boleh negatif' });
+    if (!Number.isFinite(harga) || harga < 0) detail.push({ field: f('harga_beli_satuan'), pesan: 'Harga beli tidak boleh negatif' });
     return detail;
   }
 
@@ -57,32 +55,8 @@ function buatLayananBatchMasuk(ctx) {
     }
     if (!Array.isArray(items) || items.length === 0) throw galat.validasi('Daftar item kosong', [{ field: 'items', pesan: 'Minimal satu item' }]);
     if (!tgl.valid(tanggal_masuk)) throw galat.validasi('Validasi input gagal', [{ field: 'tanggal_masuk', pesan: 'Format YYYY-MM-DD' }]);
-    const detail = items.flatMap((it, i) => validasiItem(it || {}, i, { tanggal_masuk, tanggal_acuan: pengaturan.tanggal_acuan }));
+    const detail = items.flatMap((it, i) => validasiItem(it, i, { tanggal_masuk, tanggal_acuan: pengaturan.tanggal_acuan }));
     if (detail.length) throw galat.validasi('Validasi input gagal', detail);
-
-    // Referensi wajib benar-benar ada: tanpa ini batch tersimpan dengan obat/distributor
-    // fiktif (di Supabase berakhir error FK 500 atau batch "hilang" dari daftar).
-    const distributor = await repo.ambilDistributor(distributor_id);
-    if (!distributor || distributor.is_active === false) {
-      throw galat.validasi('Validasi input gagal', [{ field: 'distributor_id', pesan: `Distributor ${distributor_id} tidak ditemukan atau sudah nonaktif` }]);
-    }
-    if (typeof repo.daftarObat === 'function' && items.some((it) => it.obat_id !== undefined && it.obat_id !== null)) {
-      const obatAktif = await repo.daftarObat({});
-      const kunciObat = new Set();
-      for (const o of obatAktif) {
-        kunciObat.add(String(o.id));
-        if (o.kode_obat) kunciObat.add(String(o.kode_obat).toUpperCase());
-      }
-      const detailObat = [];
-      items.forEach((it, i) => {
-        if (it.obat_id === undefined || it.obat_id === null) return;
-        const k = String(it.obat_id).trim();
-        if (!kunciObat.has(k) && !kunciObat.has(k.toUpperCase())) {
-          detailObat.push({ field: `items[${i}].obat_id`, pesan: `Obat ${it.obat_id} tidak ditemukan atau sudah nonaktif` });
-        }
-      });
-      if (detailObat.length) throw galat.validasi('Validasi input gagal', detailObat);
-    }
 
     const aturan = await repo.ambilAturanRetur(distributor_id);
     const baris = items.map((it) => {

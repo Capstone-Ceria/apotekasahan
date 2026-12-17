@@ -9,19 +9,7 @@ export const NAMA_HARI_PANJANG = [
   'Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu',
 ];
 
-export function isPrivacyModeEnabled() {
-  try {
-    return typeof localStorage !== 'undefined' && localStorage.getItem('simaaf_privacy_mode') === 'true';
-  } catch {
-    return false;
-  }
-}
-
-export function formatRupiah(value, options = {}) {
-  const { allowMask = true } = options;
-  if (allowMask && isPrivacyModeEnabled()) {
-    return 'Rp •••••••';
-  }
+export function formatRupiah(value) {
   return new Intl.NumberFormat('id-ID', {
     style: 'currency',
     currency: 'IDR',

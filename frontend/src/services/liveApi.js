@@ -6,9 +6,6 @@ import {
   clearAuthSession,
   getStoredUser,
   getAuthToken,
-  isStoredTokenTimeValid,
-  getLocalCacheStats,
-  clearLocalApiCache,
 } from './httpClient';
 import { SAMPLE_FAKTUR_EXTRACTION, INITIAL_SETTINGS } from './mockData';
 
@@ -109,7 +106,6 @@ function mapPengingatItem(i) {
     skor_risiko: i.skor_risiko === null || i.skor_risiko === undefined ? null : Number(i.skor_risiko),
     status_risiko: i.status_risiko_tampil || i.status_risiko || 'belum_tersedia',
     urgensi: i.urgensi || 'normal',
-    prioritas_jual: Boolean(i.prioritas_jual),
     aksi_disarankan: i.aksi_disarankan || null,
     pesan_peringatan: i.pesan_peringatan || null,
   };
@@ -131,7 +127,6 @@ export function buatLiveApi({
       });
       const { token, user } = res.data;
       const cleanUser = sanitizeUser(user);
-      await clearLocalApiCache();
       setAuthSession(token, cleanUser);
       return { sukses: true, data: cleanUser };
     },
@@ -144,30 +139,14 @@ export function buatLiveApi({
     async verifySession() {
       if (!getAuthToken()) return null;
       try {
-        const res = await apiRequest('/auth/me', { cache: false });
+        const res = await apiRequest('/auth/me');
         if (res?.data) {
           const cleanUser = sanitizeUser(res.data);
           setAuthSession(getAuthToken(), cleanUser);
           return cleanUser;
         }
         return null;
-      } catch (err) {
-        // Saat offline / backend tak terjangkau, pertahankan sesi lokal (mode baca-saja)
-        // selama token JWT tersimpan belum kedaluwarsa.
-        if (err?.isNetworkError && isStoredTokenTimeValid()) {
-          const stored = sanitizeUser(getStoredUser());
-          if (stored) {
-            const stats = await getLocalCacheStats().catch(() => null);
-            if (typeof window !== 'undefined') {
-              window.dispatchEvent(
-                new CustomEvent('simaaf:cache-fallback', {
-                  detail: { path: '/auth/me', lastSyncedAt: stats?.lastSyncedAt || null, offline: true },
-                })
-              );
-            }
-            return stored;
-          }
-        }
+      } catch {
         clearAuthSession();
         return null;
       }
@@ -177,36 +156,12 @@ export function buatLiveApi({
       clearAuthSession();
     },
 
-    // ---- Manajemen Cache Penyimpanan Lokal (L1 Memori + L2 IndexedDB) ----
-    async getCacheInfo() {
-      return getLocalCacheStats();
-    },
-
-    async clearLocalCache() {
-      await clearLocalApiCache();
-      return { sukses: true };
-    },
-
-    async forceRefreshAll() {
-      await clearLocalApiCache();
-      await Promise.all([
-        apiRequest('/pengaturan', { forceRefresh: true }),
-        apiRequest('/pengingat', { query: { tipe: 'semua' }, forceRefresh: true }),
-        this.getBatches({ forceRefresh: true }),
-        apiRequest('/distributor', { forceRefresh: true }),
-        apiRequest('/obat', { forceRefresh: true }),
-      ]);
-      return getLocalCacheStats();
-    },
-
     // ---- Master data obat & distributor ----
     async getObatList() {
       const res = await apiRequest('/obat');
       return (res.data || []).map((o) => ({
         id: o.id,
-        kode: o.kode_obat,
         kode_obat: o.kode_obat,
-        nama: o.nama_obat,
         nama_obat: o.nama_obat,
         kategori: o.kategori,
         satuan: o.satuan,
@@ -234,10 +189,8 @@ export function buatLiveApi({
       return { sukses: true, data: res.data };
     },
 
-    async getDistributors(opts = {}) {
-      const res = await apiRequest('/distributor', {
-        forceRefresh: Boolean(opts?.forceRefresh),
-      });
+    async getDistributors() {
+      const res = await apiRequest('/distributor');
       return (res.data || []).map((d) => ({
         id: d.id,
         kode: d.kode || d.id,
@@ -266,56 +219,32 @@ export function buatLiveApi({
           keterangan_retur: newPbf.keterangan || '',
         },
       });
-      const updated = await this.getDistributors({ forceRefresh: true });
+      const updated = await this.getDistributors();
       return { sukses: true, data: updated };
     },
 
     async deleteDistributor(id) {
       await apiRequest(`/distributor/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      const updated = await this.getDistributors({ forceRefresh: true });
+      const updated = await this.getDistributors();
       return { sukses: true, data: updated };
     },
 
     // ---- Inventori batch ----
     async getBatches(filters = {}) {
-      const baseQuery = {
+      const query = {
         limit: 500,
+        page: 1,
         hanya_aktif: filters.hanya_aktif === false ? 'false' : 'true',
       };
-      if (filters.search) baseQuery.search = filters.search;
-      if (filters.distributor_id) baseQuery.distributor_id = filters.distributor_id;
-      if (filters.status_risiko && filters.status_risiko !== 'semua') baseQuery.status_risiko = filters.status_risiko;
-      if (filters.status_retur && filters.status_retur !== 'semua') baseQuery.status_retur = filters.status_retur;
+      if (filters.search) query.search = filters.search;
+      if (filters.distributor_id) query.distributor_id = filters.distributor_id;
+      if (filters.status_risiko && filters.status_risiko !== 'semua') query.status_risiko = filters.status_risiko;
+      if (filters.status_retur && filters.status_retur !== 'semua') query.status_retur = filters.status_retur;
 
-      const forceRefresh = Boolean(filters.forceRefresh);
-      const res = await apiRequest('/batches', {
-        query: { ...baseQuery, page: 1 },
-        forceRefresh,
-      });
-
-      let allRows = Array.isArray(res.data) ? [...res.data] : [];
-      const totalHalaman = Number(res.meta?.total_halaman || 1);
-      if (totalHalaman > 1) {
-        const extraReqs = [];
-        for (let p = 2; p <= totalHalaman; p += 1) {
-          extraReqs.push(
-            apiRequest('/batches', {
-              query: { ...baseQuery, page: p },
-              forceRefresh,
-            })
-          );
-        }
-        const extraResponses = await Promise.all(extraReqs);
-        for (const extra of extraResponses) {
-          if (Array.isArray(extra?.data)) {
-            allRows = allRows.concat(extra.data);
-          }
-        }
-      }
-
+      const res = await apiRequest('/batches', { query });
       return {
         sukses: true,
-        data: allRows.map(mapBatchFromApi),
+        data: (res.data || []).map(mapBatchFromApi),
         tanggal_acuan: res.meta?.tanggal_acuan || INITIAL_SETTINGS.tanggal_acuan,
         meta: res.meta,
       };
@@ -336,11 +265,7 @@ export function buatLiveApi({
           tanggal_masuk: item.tanggal_masuk,
           tanggal_kedaluwarsa: item.tanggal_kedaluwarsa,
           jumlah: Number(item.jumlah),
-          // Harga kosong dikirim null supaya ditolak backend, bukan diam-diam jadi Rp0
-          harga_beli_satuan:
-            item.harga_beli_satuan === null || item.harga_beli_satuan === undefined || String(item.harga_beli_satuan).trim() === ''
-              ? null
-              : Number(item.harga_beli_satuan),
+          harga_beli_satuan: Number(item.harga_beli_satuan),
           keterangan: item.keterangan || 'Input via formulir faktur',
         })),
       };
@@ -355,36 +280,10 @@ export function buatLiveApi({
 
     // Ekstraksi faktur foto tetap memakai parser frontend / sampel simulasi
     async ekstrakFakturFoto() {
-      const [distList, obatList] = await Promise.all([
-        this.getDistributors().catch(() => []),
-        this.getObatList().catch(() => []),
-      ]);
-      await new Promise((r) => setTimeout(r, 600));
-      const dist = distList[0] || null;
-      const sampleItems = SAMPLE_FAKTUR_EXTRACTION.items.map((it, idx) => {
-        const refObat = obatList[idx] || null;
-        if (!refObat) {
-          return {
-            ...it,
-            obat_id: '',
-          };
-        }
-        return {
-          ...it,
-          obat_id: refObat.id,
-          nama_obat: refObat.nama_obat,
-          satuan: refObat.satuan || it.satuan,
-          harga_beli_satuan: refObat.harga_beli_ref > 0 ? refObat.harga_beli_ref : it.harga_beli_satuan,
-        };
-      });
+      await new Promise((r) => setTimeout(r, 900));
       return {
         sukses: true,
-        data: {
-          ...SAMPLE_FAKTUR_EXTRACTION,
-          distributor_id: dist ? dist.id : 'D01',
-          nama_distributor: dist ? dist.nama : SAMPLE_FAKTUR_EXTRACTION.nama_distributor,
-          items: sampleItems,
-        },
+        data: SAMPLE_FAKTUR_EXTRACTION,
         pesan: 'Foto faktur berhasil dipindai dan diproses.',
       };
     },
@@ -549,11 +448,8 @@ export function buatLiveApi({
     },
 
     // ---- Dashboard analitik bulanan ----
-    async getDashboardAnalytics(bulan, opts = {}) {
-      const res = await apiRequest('/dashboard/analitik', {
-        query: { bulan },
-        forceRefresh: Boolean(opts?.forceRefresh),
-      });
+    async getDashboardAnalytics(bulan) {
+      const res = await apiRequest('/dashboard/analitik', { query: { bulan } });
       return res.data;
     },
 
@@ -620,7 +516,6 @@ export function buatLiveApi({
           ...(keterangan !== null ? { keterangan } : {}),
         },
       });
-      await this.getDistributors({ forceRefresh: true }).catch(() => null);
       return { sukses: true, data: res.data, pesan: res.pesan };
     },
 
@@ -670,22 +565,6 @@ export function buatLiveApi({
 
     async saveSopSteps(steps) {
       const res = await apiRequest('/pengaturan/sop', { method: 'PUT', body: steps });
-      return { sukses: true, data: res.data };
-    },
-
-    async getRackConfig() {
-      const res = await apiRequest('/pengaturan/rak');
-      return res.data || null;
-    },
-
-    async saveRackConfig({ folders, batch_map }) {
-      const res = await apiRequest('/pengaturan/rak', {
-        method: 'PUT',
-        body: {
-          folders: Array.isArray(folders) ? folders : [],
-          batch_map: batch_map && typeof batch_map === 'object' ? batch_map : {},
-        },
-      });
       return { sukses: true, data: res.data };
     },
 

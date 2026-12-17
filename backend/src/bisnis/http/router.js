@@ -156,25 +156,6 @@ function buatRouterBisnis({ bisnis, auth = {}, cronSecret } = {}) {
     return ok(res, 'Langkah SOP berhasil disimpan', await bisnis.pengaturan.simpanJson('sop_steps', steps));
   }));
 
-  r.get('/pengaturan/rak', wajibLogin, h(async (_req, res) =>
-    ok(res, 'Konfigurasi folder lokasi rak berhasil dimuat', await bisnis.pengaturan.ambilJson('lokasi_rak', null))));
-  r.put('/pengaturan/rak', wajibLogin, h(async (req, res) => {
-    const body = req.body;
-    if (
-      !body ||
-      typeof body !== 'object' ||
-      Array.isArray(body) ||
-      !Array.isArray(body.folders) ||
-      !body.batch_map ||
-      typeof body.batch_map !== 'object' ||
-      Array.isArray(body.batch_map)
-    ) {
-      throw new GalatBisnis(400, 'ERR_VALIDASI', 'Data rak harus berisi folders (array) dan batch_map (objek)');
-    }
-    const tersimpan = { folders: body.folders, batch_map: body.batch_map };
-    return ok(res, 'Konfigurasi folder lokasi rak berhasil disimpan', await bisnis.pengaturan.simpanJson('lokasi_rak', tersimpan));
-  }));
-
   // ---- Pengingat ----
   r.get('/pengingat', wajibLogin, h(async (req, res) => {
     const q = validasi(skema.queryPengingat, req.query);

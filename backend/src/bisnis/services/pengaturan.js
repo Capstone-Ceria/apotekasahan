@@ -29,11 +29,8 @@ function buatLayananPengaturan(ctx) {
     const hasil = { ...konfigurasi.pengaturanAwal };
     if (mentah.tanggal_acuan && tgl.valid(mentah.tanggal_acuan)) hasil.tanggal_acuan = tgl.normalisasi(mentah.tanggal_acuan);
     for (const k of KUNCI_ANGKA) {
-      const v = mentah[k];
-      // null/''/spasi = belum diatur -> pakai default (jangan terbaca 0)
-      if (v === null || v === undefined || String(v).trim() === '') continue;
-      const n = Number(v);
-      if (Number.isFinite(n)) hasil[k] = n;
+      const n = Number(mentah[k]);
+      if (mentah[k] !== undefined && Number.isFinite(n)) hasil[k] = n;
     }
     return hasil;
   }
@@ -97,8 +94,7 @@ function buatLayananPengaturan(ctx) {
 
   /** TC-REM-004: ubah aturan retur => semua batch distributor itu dihitung ulang. */
   async function ubahAturanRetur(distributorId, { bulan_sebelum_kedaluwarsa, keterangan }) {
-    const kosong = bulan_sebelum_kedaluwarsa === null || bulan_sebelum_kedaluwarsa === undefined || String(bulan_sebelum_kedaluwarsa).trim() === '';
-    const bulan = kosong ? NaN : Number(bulan_sebelum_kedaluwarsa);
+    const bulan = Number(bulan_sebelum_kedaluwarsa);
     if (!konfigurasi.retur.pilihanBulan.includes(bulan)) {
       throw galat.validasi('Aturan retur tidak valid', [
         { field: 'bulan_sebelum_kedaluwarsa', pesan: `Pilihan yang diizinkan: ${konfigurasi.retur.pilihanBulan.join(', ')} bulan` },

@@ -81,8 +81,8 @@ function saringBatch(batches, f = {}) {
   if (f.kategori) hasil = hasil.filter((b) => b.obat.kategori === f.kategori);
   if (f.status_risiko) hasil = hasil.filter((b) => b.status_risiko_tampil === f.status_risiko);
   if (f.status_retur) hasil = hasil.filter((b) => b.status_retur === f.status_retur);
-  if (f.exp_start) hasil = hasil.filter((b) => (tgl.bandingkan(b.tanggal_kedaluwarsa, f.exp_start) ?? -1) >= 0);
-  if (f.exp_end) hasil = hasil.filter((b) => (tgl.bandingkan(b.tanggal_kedaluwarsa, f.exp_end) ?? 1) <= 0);
+  if (f.exp_start) hasil = hasil.filter((b) => b.tanggal_kedaluwarsa && tgl.bandingkan(b.tanggal_kedaluwarsa, f.exp_start) >= 0);
+  if (f.exp_end) hasil = hasil.filter((b) => b.tanggal_kedaluwarsa && tgl.bandingkan(b.tanggal_kedaluwarsa, f.exp_end) <= 0);
 
   const kolom = KOLOM_URUT.has(f.sort_by) ? f.sort_by : 'tanggal_kedaluwarsa'; // default FEFO
   const arah = f.order === 'desc' ? -1 : 1;

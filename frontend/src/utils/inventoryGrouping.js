@@ -48,10 +48,7 @@ export function resolveBatchFolder(batch, groupMode, obatMap, rackFolders, batch
     if (batch.status_risiko === 'sedang') {
       return { id: 'st:sedang', name: 'Perlu Dipantau (Waspada)', tone: 'slate' };
     }
-    if (batch.status_risiko === 'rendah') {
-      return { id: 'st:aman', name: 'Stok Aman Terkendali', tone: 'teal' };
-    }
-    return { id: 'st:belum_tersedia', name: 'Skor Risiko Belum Tersedia', tone: 'slate' };
+    return { id: 'st:aman', name: 'Stok Aman Terkendali', tone: 'teal' };
   }
 
   if (groupMode === 'abjad') {

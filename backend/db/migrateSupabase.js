@@ -11,40 +11,22 @@ const AKUN_AWAL = [
   {
     nama: 'Ibu Anni (Komisaris)',
     email: 'admin@apotek.local',
-    envPassword: 'SEED_ADMIN_PASSWORD',
+    password: process.env.SEED_ADMIN_PASSWORD || 'admin123',
     role: 'admin',
   },
   {
     nama: 'Karyawan Shift Apotek',
     email: 'karyawan@apotek.local',
-    envPassword: 'SEED_KARYAWAN_PASSWORD',
+    password: process.env.SEED_KARYAWAN_PASSWORD || 'karyawan123',
     role: 'karyawan',
   },
 ];
 
-const PASSWORD_DILARANG = new Set(['admin123', 'karyawan123', 'password', '12345678']);
-const PANJANG_MIN_PASSWORD = 8;
-
-/**
- * Password akun awal WAJIB dari env. Tidak ada nilai bawaan supaya database
- * produksi tidak pernah berisi password demo yang tertulis di repo/bundle.
- */
-function ambilPasswordSeed(akun, env = process.env) {
-  const nilai = String(env[akun.envPassword] || '');
-  if (!nilai) {
-    throw new Error(`${akun.envPassword} wajib diisi untuk membuat akun ${akun.email}`);
-  }
-  if (nilai.length < PANJANG_MIN_PASSWORD || PASSWORD_DILARANG.has(nilai.toLowerCase())) {
-    throw new Error(`${akun.envPassword} terlalu lemah (minimal ${PANJANG_MIN_PASSWORD} karakter dan bukan password demo)`);
-  }
-  return nilai;
-}
-
-async function seedPenggunaAwal(pool, { logger = console, env = process.env } = {}) {
+async function seedPenggunaAwal(pool, { logger = console } = {}) {
   for (const akun of AKUN_AWAL) {
     const existing = await pool.query('SELECT id FROM public.pengguna WHERE email = $1', [akun.email]);
     if (existing.rows.length > 0) continue;
-    const hash = hashPassword(ambilPasswordSeed(akun, env));
+    const hash = hashPassword(akun.password);
     await pool.query(
       `INSERT INTO public.pengguna (nama, email, password_hash, role, is_active)
        VALUES ($1, $2, $3, $4, true)
@@ -99,4 +81,4 @@ if (require.main === module) {
     .finally(() => pool.end());
 }
 
-module.exports = { jalankanMigrasiSupabase, seedPenggunaAwal, ambilPasswordSeed };
+module.exports = { jalankanMigrasiSupabase, seedPenggunaAwal };

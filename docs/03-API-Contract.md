@@ -780,12 +780,9 @@ Bagian ini merangkum titik data tambahan yang saat ini dipakai modul frontend (`
   - `DELETE /api/v1/kalender/catatan/:id`
 - Ekspor kalender `.ics` (`GET /api/v1/kalender/export.ics` / `GET /api/v1/kalender/ekspor-ics?bulan=YYYY-MM`) dan `.csv` klien.
 
-### 10.3 Pengaturan Profil, Master Kategori, SOP, Folder Rak, Cache & Cadangan
+### 10.3 Pengaturan Profil, Master Kategori, SOP, Folder Rak & Cadangan
 - Profil sarana apotek (`nama_apotek`, `pimpinan`, `apoteker_pj`, `sia`, `sipa`, `alamat`, `telepon`, `whatsapp`, `email`, `jam_operasional`, `catatan_kaki_surat`, `format_no_retur`, `tanda_tangan_apj`, `logo_url`; tanpa atribut `nib`).
-- Pengelolaan master distributor PBF (tambah & hapus), daftar kategori obat (`nama`, `jenis`, `stok_minimum`), folder lokasi rak & pemetaan rak per batch (`GET /api/v1/pengaturan/rak` & `PUT /api/v1/pengaturan/rak` untuk `wajibLogin`, payload `{ folders: Array, batch_map: Object }` tersimpan di kunci `pengaturan.lokasi_rak`), daftar urutan langkah panduan SOP CDOB (`[{ id, teks }]`), serta matriks izin karyawan (`akses-karyawan`).
-- **Cache Penyimpanan Dua Lapis**:
-  - **Backend**: Cache in-memory ber-TTL singkat (`CACHE_TTL_MS`, default 15 detik untuk data dinamis dan 60 detik untuk data master, terisolasi per `role`, ter-bypass bila header `Cache-Control: no-cache` / `X-Bypass-Cache: 1` dikirim, serta terinvalidasi sinkron pada setiap mutasi `POST`/`PUT`/`PATCH`/`DELETE` `2xx` dan pasca pembaruan risiko malam). Header diagnostik: `X-Cache: HIT | MISS | BYPASS` dan `X-Cache-Age`.
-  - **Frontend**: Cache L1 memori + L2 IndexedDB (`simaaf_api_cache_v1`) dengan strategi *Stale-While-Revalidate*, deduplikasi request paralel, isolasi per akun/peran, auto-hapus saat logout/`401`, fallback **mode baca-saja (Read-Only)** saat offline, dan panel manajemen cache di tab **Pengaturan → Cadangan & Data**.
+- Pengelolaan master distributor PBF (tambah & hapus), daftar kategori obat (`nama`, `jenis`, `stok_minimum`), folder lokasi rak & pemetaan rak per batch (`lokasi_rak`), daftar urutan langkah panduan SOP CDOB (`[{ id, teks }]`), serta matriks izin karyawan (`akses-karyawan`).
 - Bundel cadangan/pemulihan JSON pada menu Pengaturan mencakup `profile`, `settings`, `distributors`, `kategori`, `sop_steps`, `karyawan_settings_access`, `batches`, `logs`, `return_logs`, dan `disposal_logs`.
 
 ### 10.4 Laporan & Audit Lintas Batch, Aksi Batch & Ekspor Dokumen

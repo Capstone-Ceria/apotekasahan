@@ -12,7 +12,6 @@
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
     "db:migrate:v1-arsip": "node --env-file-if-exists=.env db/migrate.js",
     "db:migrate:supabase": "node --env-file-if-exists=.env db/migrateSupabase.js",
-    "db:ganti-password": "node --env-file-if-exists=.env db/gantiPassword.js",
     "job:risiko": "node --env-file-if-exists=.env src/jobs/risikoMalam.js",
     "test": "node --test",
     "dev:bisnis": "node src/bisnis/devServer.js"

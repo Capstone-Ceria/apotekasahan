@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { usePwa } from '../context/PwaContext';
 import { BrandLogo } from '../components/common/BrandLogo';
-import { USE_MOCK } from '../services/api';
 import { PharmacySceneArtwork } from '../components/login/PharmacySceneArtwork';
 import { formatRupiah } from '../utils/formatters';
 import {
@@ -27,8 +26,7 @@ export function LoginPage({ onSuccess, logoUrl }) {
   const { isInstalled, canNativeInstall, platform, triggerInstall } = usePwa();
   const [selectedRole, setSelectedRole] = useState('admin');
   const [email, setEmail] = useState('admin@apotek.local');
-  // Kata sandi demo hanya diisi otomatis di mode simulasi; mode live wajib diketik.
-  const [password, setPassword] = useState(USE_MOCK ? 'admin123' : '');
+  const [password, setPassword] = useState('admin123');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -58,10 +56,10 @@ export function LoginPage({ onSuccess, logoUrl }) {
     setSelectedRole(role);
     if (role === 'admin') {
       setEmail('admin@apotek.local');
-      setPassword(USE_MOCK ? 'admin123' : '');
+      setPassword('admin123');
     } else {
       setEmail('karyawan@apotek.local');
-      setPassword(USE_MOCK ? 'karyawan123' : '');
+      setPassword('karyawan123');
     }
     setError('');
   };
@@ -217,7 +215,7 @@ export function LoginPage({ onSuccess, logoUrl }) {
                       <div>
                         <span className="text-[11px] font-bold text-slate-500">Simulasi Pengajuan Retur Batch</span>
                         <p className="text-base font-black text-slate-950 tabular-nums">
-                          {formatRupiah(totalTerselamatkan, { allowMask: false })}{' '}
+                          {formatRupiah(totalTerselamatkan)}{' '}
                           <span className="text-xs font-bold text-emerald-700">terselamatkan</span>
                         </p>
                       </div>
@@ -249,7 +247,7 @@ export function LoginPage({ onSuccess, logoUrl }) {
                               <p className="text-xs font-extrabold text-slate-900 truncate">{item.nama}</p>
                               <p className="text-[11px] text-slate-500 truncate">{item.pbf} • {item.sisa}</p>
                               <p className="text-xs font-black text-emerald-700 mt-0.5 tabular-nums">
-                                {formatRupiah(item.nilai, { allowMask: false })}
+                                {formatRupiah(item.nilai)}
                               </p>
                             </div>
                             <span

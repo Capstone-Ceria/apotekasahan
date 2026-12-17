@@ -41,7 +41,6 @@ function batchAktif(batch) {
  * Hari H batas retur masih 'bisa_diretur'; mulai H+1 'lewat_batas'.
  */
 function tentukanStatusRetur(batch, tanggalAcuan) {
-  if (!batch) return STATUS_RETUR.TIDAK_BISA;
   if (STATUS_TERMINAL.has(batch.status_retur)) return batch.status_retur;
   if (!batch.batas_retur) return STATUS_RETUR.TIDAK_BISA;
   const sisa = tgl.selisihHari(batch.batas_retur, tanggalAcuan);

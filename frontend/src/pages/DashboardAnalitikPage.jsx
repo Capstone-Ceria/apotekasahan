@@ -53,7 +53,7 @@ export function DashboardAnalitikPage({ tanggalAcuan, onNavigateToPengingat }) {
     else setLoading(true);
     setError('');
     try {
-      setData(await api.getDashboardAnalytics(bulan, { forceRefresh: manual }));
+      setData(await api.getDashboardAnalytics(bulan));
     } catch (e) {
       console.error('Gagal memuat analitik dashboard:', e);
       setError(e.message || 'Gagal memuat data analitik.');

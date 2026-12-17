@@ -156,44 +156,32 @@ function normalizeDate(raw) {
   return '2027-06-30';
 }
 
-function getNamaObat(o) {
-  return String(o?.nama_obat || o?.nama || '').trim();
-}
-
 function matchObatItem(rawName, obatList = []) {
   const cleanName = String(rawName || '').trim();
   const q = cleanName.toLowerCase();
   if (!q) {
-    const first = obatList[0];
-    if (first) {
-      return { ...first, nama: getNamaObat(first), nama_obat: getNamaObat(first) };
-    }
-    return { id: '', nama: 'Obat Baru', nama_obat: 'Obat Baru', satuan: 'box' };
+    return obatList[0] || { id: 1, nama: 'Obat Baru', satuan: 'box' };
   }
-  const exact = obatList.find((o) => getNamaObat(o).toLowerCase() === q);
-  if (exact) {
-    return { ...exact, nama: getNamaObat(exact), nama_obat: getNamaObat(exact) };
-  }
-  const partial = obatList.find((o) => {
-    const n = getNamaObat(o).toLowerCase();
-    return n && (n.includes(q) || q.includes(n));
-  });
-  if (partial) {
-    return { ...partial, nama: getNamaObat(partial), nama_obat: getNamaObat(partial) };
-  }
-  return { id: '', nama: cleanName, nama_obat: cleanName, satuan: 'strip' };
+  const exact = obatList.find((o) => o.nama.toLowerCase() === q);
+  if (exact) return exact;
+  const partial = obatList.find(
+    (o) =>
+      o.nama.toLowerCase().includes(q) ||
+      q.includes(o.nama.toLowerCase().split(' ')[0])
+  );
+  // Pertahankan nama asli dari dokumen apotek lama jika belum ada di master demo
+  return partial || { id: Date.now() + Math.floor(Math.random() * 1000), nama: cleanName, satuan: 'unit' };
 }
 
 function matchDistributorId(rawDist, distributors = []) {
-  const fallbackId = distributors[0]?.id || 'D01';
   const q = String(rawDist || '').toLowerCase().trim();
-  if (!q || distributors.length === 0) return fallbackId;
-  const found = distributors.find((d) => {
-    const nama = String(d?.nama || '').toLowerCase();
-    const firstToken = nama.replace(/^pbf\s+/, '').split(' ')[0];
-    return (nama && nama.includes(q)) || (firstToken && firstToken.length >= 3 && q.includes(firstToken));
-  });
-  return found ? found.id : fallbackId;
+  if (!q || distributors.length === 0) return distributors[0]?.id || 1;
+  const found = distributors.find(
+    (d) =>
+      d.nama.toLowerCase().includes(q) ||
+      q.includes(d.nama.toLowerCase().replace('pbf ', '').split(' ')[0])
+  );
+  return found ? found.id : distributors[0]?.id || 1;
 }
 
 function parseDelimitedText(text, obatList) {
@@ -389,8 +377,8 @@ function parseAiJsonResponse(rawText, obatList, distributors) {
  * Memanggil API Gemini atau OpenAI secara langsung dari browser jika token AI tersedia.
  */
 async function callAiExtraction({ aiConfig, isImage, mimeType, base64, documentText, obatList, distributors }) {
-  const obatRef = obatList.map((o) => getNamaObat(o)).filter(Boolean).slice(0, 25).join(', ');
-  const pbfRef = distributors.map((d) => d.nama).filter(Boolean).slice(0, 14).join(', ');
+  const obatRef = obatList.map((o) => o.nama).slice(0, 25).join(', ');
+  const pbfRef = distributors.map((d) => d.nama).slice(0, 14).join(', ');
 
   const instruction = [
     'Ekstrak daftar penerimaan faktur obat apotek dari berkas berikut.',
@@ -592,7 +580,7 @@ export async function parseUploadedDocument(file, obatList = [], distributors = 
       metode: isDelimited ? 'Parser Excel / CSV' : 'Parser Dokumen Lokal',
       data: {
         nomor_faktur: `IMP-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`,
-        distributor_id: distributors[0]?.id || 'D01',
+        distributor_id: distributors[0]?.id || 1,
         items: parsedItems,
       },
       pesan: `Berhasil membaca ${parsedItems.length} baris obat dari "${file.name}".`,

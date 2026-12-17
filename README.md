@@ -109,14 +109,13 @@ Nilai rahasia **hanya** diisi di `.env` lokal, dashboard Render/Vercel, atau Git
 |---|---|---|
 | `DATABASE_URL` | backend | Connection string Supabase (Session Pooler, port 5432) |
 | `DATABASE_SSL` | backend | `true` untuk Supabase |
-| `JWT_SECRET` | backend | String acak minimal 32 karakter. Wajib bila `DATABASE_URL` terisi atau `NODE_ENV=production` (server menolak start kalau kosong) |
+| `JWT_SECRET` | backend | String acak panjang |
 | `JWT_EXPIRES_IN` | backend | Default `12h` |
-| `CORS_ORIGIN` | backend | Daftar origin dipisah koma, misal `https://demosimaaf.web.id`. Varian `www.` otomatis ikut diizinkan. Kosong = semua request browser ditolak |
+| `CORS_ORIGIN` | backend | Daftar origin dipisah koma, misal `https://demosimaaf.web.id` |
 | `PREDIKSI_MODE` | backend | `http`, `stub`, atau `mati` |
 | `PREDIKSI_URL` / `PREDIKSI_SECRET` | backend | Alamat dan kunci AI service |
 | `CRON_SECRET` | backend + GitHub Secrets | Pengaman endpoint job risiko malam |
-| `SEED_ADMIN_PASSWORD` / `SEED_KARYAWAN_PASSWORD` | backend | Password akun awal saat migrasi. Wajib, minimal 8 karakter, bukan password demo. Akun lama bisa diganti lewat `PASSWORD_BARU=... npm run db:ganti-password -- <email>` |
-| `IZINKAN_HEADER_PERAN` | backend | Hanya untuk uji lokal. Server menolak start bila `true` saat `DATABASE_URL` terisi |
+| `SEED_ADMIN_PASSWORD` / `SEED_KARYAWAN_PASSWORD` | backend | Password akun awal saat migrasi (wajib diisi untuk deploy) |
 | `VITE_API_BASE_URL` | frontend | URL backend + `/api/v1` |
 | `VITE_USE_MOCK` | frontend | `false` untuk produksi |
 | `BACKEND_API_URL` | GitHub Secrets | Dipakai workflow `risiko-malam.yml` (pukul 02:00 WIB) |

@@ -47,8 +47,6 @@ export function PwaProvider({ children }) {
   const [isDismissed, setIsDismissed] = useState(readDismissedState);
   const [needRefresh, setNeedRefresh] = useState(false);
   const [offlineReady, setOfflineReady] = useState(false);
-  const [usingOfflineCache, setUsingOfflineCache] = useState(false);
-  const [lastCacheSyncAt, setLastCacheSyncAt] = useState(null);
   const [updateHandler, setUpdateHandler] = useState(null);
   const [showGuideModal, setShowGuideModal] = useState(false);
 
@@ -66,29 +64,8 @@ export function PwaProvider({ children }) {
       setShowGuideModal(false);
     };
 
-    const handleOnline = () => {
-      setIsOnline(true);
-      setUsingOfflineCache(false);
-    };
+    const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
-
-    const handleCacheFallback = (event) => {
-      setUsingOfflineCache(true);
-      if (event?.detail?.lastSyncedAt) {
-        setLastCacheSyncAt(event.detail.lastSyncedAt);
-      }
-    };
-    const handleCacheOnline = (event) => {
-      setUsingOfflineCache(false);
-      if (event?.detail?.lastSyncedAt) {
-        setLastCacheSyncAt(event.detail.lastSyncedAt);
-      }
-    };
-    const handleCacheUpdated = (event) => {
-      if (event?.detail?.savedAt) {
-        setLastCacheSyncAt(event.detail.savedAt);
-      }
-    };
 
     const displayQuery = window.matchMedia('(display-mode: standalone)');
     const handleDisplayChange = (event) => {
@@ -102,9 +79,6 @@ export function PwaProvider({ children }) {
     window.addEventListener('appinstalled', handleAppInstalled);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-    window.addEventListener('simaaf:cache-fallback', handleCacheFallback);
-    window.addEventListener('simaaf:cache-online', handleCacheOnline);
-    window.addEventListener('simaaf:cache-updated', handleCacheUpdated);
     displayQuery.addEventListener?.('change', handleDisplayChange);
 
     return () => {
@@ -112,9 +86,6 @@ export function PwaProvider({ children }) {
       window.removeEventListener('appinstalled', handleAppInstalled);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
-      window.removeEventListener('simaaf:cache-fallback', handleCacheFallback);
-      window.removeEventListener('simaaf:cache-online', handleCacheOnline);
-      window.removeEventListener('simaaf:cache-updated', handleCacheUpdated);
       displayQuery.removeEventListener?.('change', handleDisplayChange);
     };
   }, []);
@@ -181,8 +152,6 @@ export function PwaProvider({ children }) {
         platform,
         isInstalled,
         isOnline,
-        usingOfflineCache,
-        lastCacheSyncAt,
         canNativeInstall,
         shouldShowTopNotice,
         needRefresh,

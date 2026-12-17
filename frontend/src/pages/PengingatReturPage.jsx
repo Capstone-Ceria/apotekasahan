@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { api, USE_MOCK, hitungSelisihHari } from '../services/api';
+import { api, hitungSelisihHari } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { StatusReturBadge, StatusRisikoBadge } from '../components/common/StatusBadge';
 import { exportToExcelCsv } from '../utils/fileTools';
@@ -92,35 +92,11 @@ export function PengingatReturPage({
   const loadPengingat = async () => {
     if (!data) setLoading(true);
     try {
-      const [res, distList, prof, batchRes] = await Promise.all([
+      const [res, distList, prof] = await Promise.all([
         api.getPengingat(),
         api.getDistributors(),
         api.getProfile(),
-        api.getBatches().catch(() => null),
       ]);
-      const prioritasIds = new Set(
-        (batchRes?.data || [])
-          .filter((b) => b?.prioritas_jual)
-          .map((b) => String(b.id))
-      );
-      if (res?.data && prioritasIds.size > 0) {
-        const enrichList = (arr) =>
-          Array.isArray(arr)
-            ? arr.map((it) =>
-                prioritasIds.has(String(it.id ?? it.batch_id))
-                  ? { ...it, prioritas_jual: true }
-                  : it
-              )
-            : [];
-        res.data = {
-          ...res.data,
-          bisaDiretur: enrichList(res.data.bisaDiretur),
-          mendesakRetur: enrichList(res.data.mendesakRetur),
-          lewatBatasRetur: enrichList(res.data.lewatBatasRetur),
-          mendekatiKedaluwarsa: enrichList(res.data.mendekatiKedaluwarsa),
-          stokMenipis: enrichList(res.data.stokMenipis),
-        };
-      }
       setData(res);
       setDistributors(distList || []);
       setApotekProfile(prof || null);
@@ -288,11 +264,9 @@ export function PengingatReturPage({
               <h2 className="text-sm sm:text-base font-bold text-slate-900">
                 Pengingat Retur &amp; Kedaluwarsa
               </h2>
-              {USE_MOCK && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
-                  Data Simulasi
-                </span>
-              )}
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                Data Simulasi
+              </span>
             </div>
             <p className="text-xs text-slate-500">
               Dihitung per acuan <strong className="text-slate-700">{data.tanggal_acuan}</strong>
@@ -587,8 +561,8 @@ export function PengingatReturPage({
                     const isOverdue =
                       item.status_retur === 'lewat_batas' ||
                       (item.sisa_hari_retur !== undefined && item.sisa_hari_retur !== null && item.sisa_hari_retur < 0);
-                    const sisaHariExpRow = hitungSelisihHari(item.tanggal_kedaluwarsa, data.tanggal_acuan);
-                    const isExpiredEd = sisaHariExpRow !== null && sisaHariExpRow <= 0;
+                    const isExpiredEd =
+                      hitungSelisihHari(item.tanggal_kedaluwarsa, data.tanggal_acuan) <= 0;
                     const effectiveSisaHariRetur =
                       item.sisa_hari_retur ??
                       (item.batas_retur ? hitungSelisihHari(item.batas_retur, data.tanggal_acuan) : null);
@@ -653,15 +627,11 @@ export function PengingatReturPage({
                             ) : (
                               <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
                                 <Clock className="w-3 h-3 text-amber-500" />
-                                {item.sisa_hari_exp === null || item.sisa_hari_exp === undefined
-                                  ? 'Tanpa ED'
-                                  : item.sisa_hari_exp <= 0
-                                    ? 'Sudah ED'
-                                    : `${item.sisa_hari_exp} Hari Lagi`}
+                                {item.sisa_hari_exp <= 0 ? 'Sudah ED' : `${item.sisa_hari_exp} Hari Lagi`}
                               </span>
                             )}
                             <span className="text-[10.5px] text-slate-500 tabular-nums">
-                              ED: {item.tanggal_kedaluwarsa || 'Tanpa ED'}
+                              ED: {item.tanggal_kedaluwarsa}
                             </span>
                           </div>
                         </td>
@@ -847,8 +817,8 @@ export function PengingatReturPage({
                 ? buildWhatsAppUrl(pbfMeta?.telepon, waText)
                 : null;
             const isExpanded = Boolean(expandedCards[item.id]);
-            const sisaHariExpCard = hitungSelisihHari(item.tanggal_kedaluwarsa, data.tanggal_acuan);
-            const isExpiredEd = sisaHariExpCard !== null && sisaHariExpCard <= 0;
+            const isExpiredEd =
+              hitungSelisihHari(item.tanggal_kedaluwarsa, data.tanggal_acuan) <= 0;
             const effectiveSisaHariRetur =
               item.sisa_hari_retur ??
               (item.batas_retur ? hitungSelisihHari(item.batas_retur, data.tanggal_acuan) : null);
@@ -895,7 +865,7 @@ export function PengingatReturPage({
                       {formatRupiah(item.nilai_total)}
                     </span>
                     <span className="text-[10.5px] font-bold text-rose-600 tabular-nums">
-                      {item.batas_retur ? `Retur ${item.batas_retur}` : `ED ${item.tanggal_kedaluwarsa || '-'}`}
+                      {item.batas_retur ? `Retur ${item.batas_retur}` : `ED ${item.tanggal_kedaluwarsa}`}
                     </span>
                   </div>
                 </div>
@@ -987,9 +957,7 @@ export function PengingatReturPage({
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-400">Tgl Kedaluwarsa:</span>
-                        <span className="font-semibold text-slate-700">
-                          {item.tanggal_kedaluwarsa || 'Tanpa ED'}
-                        </span>
+                        <span className="font-semibold text-slate-700">{item.tanggal_kedaluwarsa}</span>
                       </div>
                       {item.status_retur !== 'lewat_batas' && (
                         <div className="flex items-center justify-between pt-0.5">

@@ -75,8 +75,7 @@ export function FakturInputPage({ onBatchSaved }) {
         pesan: res.pesan,
       });
       if (res.data?.distributor_id) {
-        const validDist = distributors.some((d) => String(d.id) === String(res.data.distributor_id));
-        setSelectedDistributorId(validDist ? res.data.distributor_id : (distributors[0]?.id || ''));
+        setSelectedDistributorId(res.data.distributor_id);
       }
       setItems(Array.isArray(res.data?.items) ? res.data.items : []);
       if (res.data?.nomor_faktur) {
@@ -99,13 +98,12 @@ export function FakturInputPage({ onBatchSaved }) {
       const res = await api.ekstrakFakturFoto(null);
       setExtractionInfo({
         fileName: 'Contoh_Faktur_PBF.jpg',
-        metode: 'Data Contoh',
+        metode: 'Data Simulasi',
         pesan: 'Data contoh berhasil dimuat ke tabel koreksi.',
       });
-      const validDist = distributors.some((d) => String(d.id) === String(res.data.distributor_id));
-      setSelectedDistributorId(validDist ? res.data.distributor_id : (distributors[0]?.id || ''));
+      setSelectedDistributorId(res.data.distributor_id);
       setItems(res.data.items);
-      setCatatan(`Faktur: ${res.data.nomor_faktur}`);
+      setCatatan(`Faktur Demo: ${res.data.nomor_faktur}`);
     } catch {
       setErrorMsg('Terjadi kendala saat memuat contoh faktur.');
     } finally {
@@ -126,61 +124,31 @@ export function FakturInputPage({ onBatchSaved }) {
     setTimeout(() => setSuccessMsg(''), 3500);
   };
 
-  const isObatBaru = (item) =>
-    item.obat_id === '' ||
-    item.obat_id === null ||
-    item.obat_id === undefined ||
-    !obatList.some((o) => String(o.id) === String(item.obat_id));
-
   const updateItem = (index, field, value) => {
     const updated = [...items];
-    if (field === 'obat_id') {
-      if (value === '__baru__') {
-        updated[index] = {
-          ...updated[index],
-          obat_id: '',
-          nama_obat: '',
-        };
-      } else {
-        const selected = obatList.find((o) => String(o.id) === String(value));
-        updated[index] = {
-          ...updated[index],
-          obat_id: value,
-          ...(selected
-            ? {
-                nama_obat: selected.nama_obat || selected.nama || '',
-                satuan: selected.satuan || updated[index].satuan,
-                ...(selected.harga_beli_ref > 0
-                  ? { harga_beli_satuan: selected.harga_beli_ref }
-                  : {}),
-              }
-            : {}),
-        };
-      }
-      setItems(updated);
-      return;
-    }
+    updated[index][field] = value;
 
-    updated[index] = { ...updated[index], [field]: value };
+    if (field === 'obat_id') {
+      const selected = obatList.find((o) => String(o.id) === String(value));
+      if (selected) {
+        updated[index].nama_obat = selected.nama;
+        updated[index].satuan = selected.satuan;
+      }
+    }
     setItems(updated);
   };
 
   const handleAddRow = () => {
-    const defaultObat = obatList[0] || {
-      id: '',
-      nama_obat: 'Obat Baru',
-      satuan: 'box',
-      harga_beli_ref: 25000,
-    };
+    const defaultObat = obatList[0] || { id: 1, nama: 'Obat Baru', satuan: 'box' };
     setItems([
       ...items,
       {
         obat_id: defaultObat.id,
-        nama_obat: defaultObat.nama_obat || defaultObat.nama || 'Obat Baru',
+        nama_obat: defaultObat.nama,
         nomor_batch: 'BATCH-' + Math.floor(1000 + Math.random() * 9000),
         tanggal_kedaluwarsa: '2027-10-01',
         jumlah: 10,
-        harga_beli_satuan: defaultObat.harga_beli_ref > 0 ? defaultObat.harga_beli_ref : 25000,
+        harga_beli_satuan: 25000,
         satuan: defaultObat.satuan || 'box',
       },
     ]);
@@ -219,19 +187,10 @@ export function FakturInputPage({ onBatchSaved }) {
 
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      if (!it.obat_id && !String(it.nama_obat || '').trim()) {
-        setErrorMsg(`Baris ke-${i + 1}: Nama obat baru wajib diisi.`);
-        return;
-      }
       if (!it.nomor_batch || !it.tanggal_kedaluwarsa || !it.jumlah || it.jumlah <= 0) {
         setErrorMsg(
           `Baris ke-${i + 1}: Nomor batch, tanggal kedaluwarsa, dan jumlah (>0) wajib diisi.`
         );
-        return;
-      }
-      const hargaTeks = String(it.harga_beli_satuan ?? '').trim();
-      if (hargaTeks === '' || !Number.isFinite(Number(hargaTeks)) || Number(hargaTeks) < 0) {
-        setErrorMsg(`Baris ke-${i + 1}: Harga beli satuan wajib diisi dengan angka (boleh 0 untuk barang bonus).`);
         return;
       }
     }
@@ -247,7 +206,6 @@ export function FakturInputPage({ onBatchSaved }) {
       }));
 
       await api.simpanBatchList(payload);
-      await loadMasters();
       setSuccessMsg(`Berhasil mendaftarkan ${items.length} batch obat ke inventori!`);
       setItems([]);
       setExtractionInfo(null);
@@ -541,26 +499,16 @@ export function FakturInputPage({ onBatchSaved }) {
                       Nama Obat
                     </label>
                     <select
-                      value={isObatBaru(item) ? '__baru__' : item.obat_id}
+                      value={item.obat_id}
                       onChange={(e) => updateItem(idx, 'obat_id', e.target.value)}
                       className="w-full text-xs h-11 px-3 rounded-xl border border-slate-200 font-bold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     >
                       {obatList.map((o) => (
                         <option key={o.id} value={o.id}>
-                          {o.nama_obat || o.nama} ({o.satuan})
+                          {o.nama} ({o.satuan})
                         </option>
                       ))}
-                      <option value="__baru__">+ Ketik obat baru...</option>
                     </select>
-                    {isObatBaru(item) && (
-                      <input
-                        type="text"
-                        value={item.nama_obat || ''}
-                        onChange={(e) => updateItem(idx, 'nama_obat', e.target.value)}
-                        placeholder="Ketik nama obat baru..."
-                        className="mt-1.5 w-full text-xs h-10 px-3 rounded-xl border border-emerald-300 bg-emerald-50/40 font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                      />
-                    )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5">
@@ -636,26 +584,16 @@ export function FakturInputPage({ onBatchSaved }) {
                     <tr key={idx} className="hover:bg-slate-50/70 transition">
                       <td className="py-2.5 pl-3 pr-2">
                         <select
-                          value={isObatBaru(item) ? '__baru__' : item.obat_id}
+                          value={item.obat_id}
                           onChange={(e) => updateItem(idx, 'obat_id', e.target.value)}
                           className="w-full text-xs h-9 px-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 font-semibold"
                         >
                           {obatList.map((o) => (
                             <option key={o.id} value={o.id}>
-                              {o.nama_obat || o.nama} ({o.satuan})
+                              {o.nama} ({o.satuan})
                             </option>
                           ))}
-                          <option value="__baru__">+ Ketik obat baru...</option>
                         </select>
-                        {isObatBaru(item) && (
-                          <input
-                            type="text"
-                            value={item.nama_obat || ''}
-                            onChange={(e) => updateItem(idx, 'nama_obat', e.target.value)}
-                            placeholder="Ketik nama obat baru..."
-                            className="mt-1.5 w-full text-xs h-9 px-2.5 rounded-xl border border-emerald-300 bg-emerald-50/40 font-semibold focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                          />
-                        )}
                       </td>
                       <td className="py-2.5 px-2">
                         <input

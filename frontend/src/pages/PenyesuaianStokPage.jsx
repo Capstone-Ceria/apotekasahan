@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { api, USE_MOCK } from '../services/api';
+import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import {
   parseUploadedDocument,
@@ -149,19 +149,6 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
     }
   };
 
-  const matchDistributorFromRow = (rawName, fallbackId) => {
-    const q = String(rawName || '').toLowerCase().trim();
-    if (q && distributors.length > 0) {
-      const found = distributors.find((d) => {
-        const nama = String(d?.nama || '').toLowerCase();
-        const firstToken = nama.replace(/^pbf\s+/, '').split(' ')[0];
-        return (nama && nama.includes(q)) || (firstToken && firstToken.length >= 3 && q.includes(firstToken));
-      });
-      if (found) return found.id;
-    }
-    return fallbackId || distributors[0]?.id || 'D01';
-  };
-
   // Mengunggah dokumen apa saja (Excel, CSV, Word, PDF, Foto, JSON, TXT) ke mode Impor Massal
   const handleOpnameDocUpload = async (file) => {
     if (!file) return;
@@ -171,11 +158,10 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
     try {
       const res = await parseUploadedDocument(file, obatList, distributors);
       const list = Array.isArray(res.data?.items) ? res.data.items : [];
-      const fallbackDist = res.data?.distributor_id || distributors[0]?.id || 'D01';
       setImportedItems(
         list.map((it) => ({
           ...it,
-          distributor_id: matchDistributorFromRow(it.nama_distributor_raw, fallbackDist),
+          distributor_id: res.data?.distributor_id || distributors[0]?.id || 1,
         }))
       );
       setImportInfo({
@@ -194,44 +180,41 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
 
   const handleLoadMigrationSample = () => {
     setErrorMsg('');
-    const existingBatch = batches[0];
-    const dist1 = distributors[0]?.id || 'D01';
-    const dist2 = distributors[1]?.id || dist1;
     setImportedItems([
       {
-        obat_id: existingBatch?.obat_id ?? obatList[0]?.id ?? '',
-        nama_obat: existingBatch?.nama_obat || obatList[0]?.nama_obat || 'Paracetamol 500mg',
-        nomor_batch: existingBatch?.nomor_batch || 'PCT-2601-A',
-        tanggal_kedaluwarsa: existingBatch?.tanggal_kedaluwarsa || '2027-06-30',
-        jumlah: Math.max(1, (existingBatch?.jumlah_saat_ini ?? 12) + 2),
-        harga_beli_satuan: existingBatch?.harga_beli_satuan || 45000,
-        satuan: existingBatch?.satuan || 'box',
-        distributor_id: existingBatch?.distributor_id || dist1,
+        obat_id: 3,
+        nama_obat: 'Cefixime 100mg Kapsul',
+        nomor_batch: 'CFX-2601-A',
+        tanggal_kedaluwarsa: '2027-02-15',
+        jumlah: 12,
+        harga_beli_satuan: 78000,
+        satuan: 'box',
+        distributor_id: 4,
       },
       {
-        obat_id: '',
+        obat_id: 901,
         nama_obat: 'Paracetamol 500mg Tablet (Stok Rak Lama)',
         nomor_batch: 'PCT-OLD-26A',
         tanggal_kedaluwarsa: '2027-11-30',
         jumlah: 65,
         harga_beli_satuan: 4500,
         satuan: 'strip',
-        distributor_id: dist2,
+        distributor_id: 2,
       },
       {
-        obat_id: '',
-        nama_obat: 'Metronidazole 500mg Tablet (Migrasi)',
+        obat_id: 902,
+        nama_obat: 'Metronidazole 500mg Tablet',
         nomor_batch: 'MTZ-2609-L2',
         tanggal_kedaluwarsa: '2028-01-20',
         jumlah: 30,
         harga_beli_satuan: 19000,
         satuan: 'box',
-        distributor_id: dist1,
+        distributor_id: 1,
       },
     ]);
     setImportInfo({
       fileName: 'Contoh_Stok_Awal_Apotek_Lama.csv',
-      metode: 'Data Contoh',
+      metode: 'Data Simulasi',
       pesan: 'Menampilkan contoh kombinasi pembaruan batch lama dan migrasi obat baru.',
     });
   };
@@ -270,33 +253,11 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
         importAlasan,
         user?.nama || 'Petugas Apotek'
       );
-      const gagalList = Array.isArray(res.detail?.gagal) ? res.detail.gagal : [];
-      const failedCount = Number(res.failedCount ?? gagalList.length ?? 0);
-      const processedCount = (res.updatedCount || 0) + (res.createdCount || 0);
-
-      if (failedCount > 0) {
-        const ringkasGagal = gagalList
-          .slice(0, 3)
-          .map((g) => `Baris ${g.baris}: ${g.pesan}`)
-          .join('; ');
-        if (processedCount === 0) {
-          setErrorMsg(
-            `Semua baris (${failedCount}) gagal diproses${ringkasGagal ? `: ${ringkasGagal}` : '.'}`
-          );
-          return;
-        }
-        setErrorMsg(
-          `${failedCount} baris gagal diproses${ringkasGagal ? ` (${ringkasGagal})` : '.'}`
-        );
-      }
-
       setSuccessMsg(
-        `Berhasil menerapkan ${processedCount} item (${res.updatedCount} update stok lama, ${res.createdCount} batch baru dimigrasi)!`
+        `Berhasil menerapkan ${res.total} item (${res.updatedCount} update stok lama, ${res.createdCount} batch baru dimigrasi)!`
       );
-      if (failedCount === 0) {
-        setImportedItems([]);
-        setImportInfo(null);
-      }
+      setImportedItems([]);
+      setImportInfo(null);
       await loadBatchesAndLogs();
       if (onDataChanged) onDataChanged();
     } catch (err) {
@@ -321,12 +282,10 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
                 Stok Opname<span className="hidden sm:inline"> &amp; Migrasi Cepat</span>
               </h2>
               <div className="flex items-center gap-1.5 shrink-0">
-                {USE_MOCK && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                    <span className="sm:hidden">Simulasi</span>
-                    <span className="hidden sm:inline">Data Simulasi</span>
-                  </span>
-                )}
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                  <span className="sm:hidden">Simulasi</span>
+                  <span className="hidden sm:inline">Data Simulasi</span>
+                </span>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 tabular-nums">
                   <PackageCheck className="w-3 h-3 text-emerald-600" />
                   <span>{totalOpnameCount} Log</span>
