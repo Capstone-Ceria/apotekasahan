@@ -36,10 +36,36 @@ function buatRepoMemori(awal = {}) {
   };
   const sekarang = () => new Date().toISOString();
 
+  function hitungRataPenjualanHarian(obatId) {
+    const penjualan = (db.transaksi_keluar || []).filter((t) => t.jenis === 'umum' || t.jenis === 'resep');
+    if (penjualan.length === 0) return 0;
+    let minMs = Infinity;
+    let maxMs = -Infinity;
+    for (const t of penjualan) {
+      const ms = Date.parse(String(t.tanggal).slice(0, 10));
+      if (Number.isFinite(ms)) {
+        if (ms < minMs) minMs = ms;
+        if (ms > maxMs) maxMs = ms;
+      }
+    }
+    const jumlahHari = Number.isFinite(minMs) && Number.isFinite(maxMs)
+      ? Math.max(1, Math.round((maxMs - minMs) / 86400000) + 1)
+      : 365;
+    const batchObatIds = new Set(
+      db.batch.filter((x) => String(x.obat_id) === String(obatId)).map((x) => String(x.id))
+    );
+    const totalUnit = penjualan.reduce(
+      (sum, t) => (batchObatIds.has(String(t.batch_id)) ? sum + Number(t.jumlah || 0) : sum),
+      0
+    );
+    return Math.round((totalUnit / jumlahHari) * 10000) / 10000;
+  }
+
   function gabungBatch(b) {
     const o = db.obat.find((x) => String(x.id) === String(b.obat_id)) || {};
     const d = db.distributor.find((x) => String(x.id) === String(b.distributor_id)) || {};
     const a = db.aturan_retur.find((x) => String(x.distributor_id) === String(b.distributor_id));
+    const hasTrx = Array.isArray(db.transaksi_keluar) && db.transaksi_keluar.length > 0;
     return {
       ...salin(b),
       kode_obat: o.kode_obat,
@@ -52,6 +78,9 @@ function buatRepoMemori(awal = {}) {
       nama_distributor: d.nama,
       telepon_distributor: d.telepon,
       aturan_retur_bulan: a ? a.bulan_sebelum_kedaluwarsa : (d.aturan_retur_bulan ?? null),
+      ...(b.rata_rata_penjualan_harian === undefined && hasTrx
+        ? { rata_rata_penjualan_harian: hitungRataPenjualanHarian(b.obat_id) }
+        : {}),
     };
   }
 
@@ -453,6 +482,118 @@ function buatRepoMemori(awal = {}) {
         kategori: dihapus.kategori,
         selesai: dihapus.selesai,
       });
+    },
+
+    // ---- Riwayat Transaksi Keluar (baca-saja) ----
+    async daftarTransaksiKeluar({ batch_id, search, kategori, jenis, dari, sampai, sort_by = 'tanggal', sort_dir = 'desc', page = 1, limit = 50 } = {}) {
+      const semua = (db.transaksi_keluar || []).map((t, idx) => {
+        const b = db.batch.find((x) => String(x.id) === String(t.batch_id));
+        const g = b ? gabungBatch(b) : {};
+        const trxId = Number(t.transaksi_id ?? t.id ?? idx + 1);
+        return {
+          transaksi_id: trxId,
+          id: trxId,
+          tanggal: String(t.tanggal || '').slice(0, 10),
+          batch_id: t.batch_id,
+          nomor_batch: g.nomor_batch ?? null,
+          obat_id: g.obat_id ?? null,
+          nama_obat: g.nama_obat || '-',
+          kategori: g.kategori || 'Umum',
+          satuan: g.satuan || 'unit',
+          distributor_id: g.distributor_id ?? null,
+          nama_distributor: g.nama_distributor || '-',
+          jumlah: Number(t.jumlah || 0),
+          jenis: t.jenis || 'umum',
+        };
+      });
+
+      const uraiMulti = (val, lower = false) => {
+        if (!val) return [];
+        const arr = Array.isArray(val) ? val : String(val).split(',');
+        return Array.from(
+          new Set(
+            arr
+              .map((x) => (lower ? String(x).trim().toLowerCase() : String(x).trim()))
+              .filter((x) => x && x.toLowerCase() !== 'semua')
+          )
+        );
+      };
+
+      const qSearch = search ? String(search).trim().toLowerCase() : '';
+      const kategoriSet = new Set(uraiMulti(kategori, false));
+      const jenisSet = new Set(uraiMulti(jenis, true));
+      const mult = String(sort_dir || 'desc').toLowerCase() === 'asc' ? 1 : -1;
+      const cmpField = (a, b) => {
+        let diff = 0;
+        if (sort_by === 'transaksi_id') diff = a.transaksi_id - b.transaksi_id;
+        else if (sort_by === 'jumlah') diff = a.jumlah - b.jumlah;
+        else if (sort_by === 'batch_id') diff = String(a.batch_id || '').localeCompare(String(b.batch_id || ''));
+        else if (sort_by === 'nama_obat') diff = String(a.nama_obat || '').localeCompare(String(b.nama_obat || ''));
+        else if (sort_by === 'kategori') diff = String(a.kategori || '').localeCompare(String(b.kategori || ''));
+        else if (sort_by === 'jenis') diff = String(a.jenis || '').localeCompare(String(b.jenis || ''));
+        else diff = String(a.tanggal || '').localeCompare(String(b.tanggal || ''));
+        if (diff !== 0) return diff * mult;
+        return (a.transaksi_id - b.transaksi_id) * mult;
+      };
+
+      const tersaring = semua
+        .filter((r) => {
+          if (batch_id && String(r.batch_id) !== String(batch_id)) return false;
+          if (kategoriSet.size > 0 && !kategoriSet.has(r.kategori)) return false;
+          if (jenisSet.size > 0 && !jenisSet.has(String(r.jenis || '').toLowerCase())) return false;
+          if (dari && (!r.tanggal || r.tanggal < dari)) return false;
+          if (sampai && (!r.tanggal || r.tanggal > sampai)) return false;
+          if (qSearch) {
+            const cocok =
+              String(r.nama_obat || '').toLowerCase().includes(qSearch) ||
+              String(r.kategori || '').toLowerCase().includes(qSearch) ||
+              String(r.nomor_batch || '').toLowerCase().includes(qSearch) ||
+              String(r.batch_id || '').toLowerCase().includes(qSearch);
+            if (!cocok) return false;
+          }
+          return true;
+        })
+        .sort(cmpField);
+
+      const perJenis = { umum: 0, resep: 0, retur: 0, kedaluwarsa: 0 };
+      let totalUnit = 0;
+      let minTgl = null;
+      let maxTgl = null;
+      for (const r of tersaring) {
+        totalUnit += r.jumlah;
+        if (Object.prototype.hasOwnProperty.call(perJenis, r.jenis)) {
+          perJenis[r.jenis] += r.jumlah;
+        }
+        if (r.tanggal) {
+          if (!minTgl || r.tanggal < minTgl) minTgl = r.tanggal;
+          if (!maxTgl || r.tanggal > maxTgl) maxTgl = r.tanggal;
+        }
+      }
+
+      const daftarKategori = Array.from(
+        new Set(db.obat.filter((o) => o.is_active !== false).map((o) => o.kategori || 'Umum'))
+      ).sort((a, b) => a.localeCompare(b));
+
+      const lim = Math.min(200, Math.max(1, Number(limit) || 50));
+      const pg = Math.max(1, Number(page) || 1);
+      const total = tersaring.length;
+      const totalPages = Math.max(1, Math.ceil(total / lim));
+      const offset = (pg - 1) * lim;
+
+      return {
+        items: salin(tersaring.slice(offset, offset + lim)),
+        total,
+        page: pg,
+        limit: lim,
+        total_pages: totalPages,
+        ringkasan: {
+          total_transaksi: total,
+          total_unit: totalUnit,
+          per_jenis: perJenis,
+          periode: { dari: minTgl, sampai: maxTgl },
+          daftar_kategori: daftarKategori,
+        },
+      };
     },
     async buatDaftarIdBerikutnya(entitas, jumlah = 1) {
       const spek = spesifikasiId(entitas);

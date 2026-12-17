@@ -538,6 +538,76 @@ export function buatLiveApi({
       };
     },
 
+    // ---- Riwayat barang keluar (transaksi_keluar, baca-saja, data simulasi historis) ----
+    async getTransaksiKeluar({ batch_id, search, kategori, jenis, dari, sampai, sort_by = 'tanggal', sort_dir = 'desc', page = 1, limit = 50 } = {}) {
+      const serializeMulti = (v) => {
+        if (Array.isArray(v)) {
+          const clean = v.map((x) => String(x || '').trim()).filter((x) => x && x !== 'semua');
+          return clean.length > 0 ? clean.join(',') : undefined;
+        }
+        return v && v !== 'semua' ? String(v) : undefined;
+      };
+      const res = await apiRequest('/transaksi-keluar', {
+        query: {
+          batch_id: batch_id || undefined,
+          search: search || undefined,
+          kategori: serializeMulti(kategori),
+          jenis: serializeMulti(jenis),
+          dari: dari || undefined,
+          sampai: sampai || undefined,
+          sort_by: sort_by || undefined,
+          sort_dir: sort_dir || undefined,
+          page,
+          limit,
+        },
+      });
+      return {
+        data: res.data || [],
+        sumber_data: res.sumber_data || 'simulasi_historis',
+        ringkasan: res.ringkasan || {
+          total_transaksi: 0,
+          total_unit: 0,
+          per_jenis: { umum: 0, resep: 0, retur: 0, kedaluwarsa: 0 },
+          periode: { dari: null, sampai: null },
+          daftar_kategori: [],
+        },
+        meta: res.meta || { total: 0, page: 1, limit, total_pages: 1 },
+      };
+    },
+
+    async getBatchTransaksiKeluar(batchId, { kategori, jenis, sort_by = 'tanggal', sort_dir = 'desc', page = 1, limit = 25 } = {}) {
+      const serializeMulti = (v) => {
+        if (Array.isArray(v)) {
+          const clean = v.map((x) => String(x || '').trim()).filter((x) => x && x !== 'semua');
+          return clean.length > 0 ? clean.join(',') : undefined;
+        }
+        return v && v !== 'semua' ? String(v) : undefined;
+      };
+      const res = await apiRequest(`/batches/${encodeURIComponent(String(batchId))}/transaksi-keluar`, {
+        query: {
+          kategori: serializeMulti(kategori),
+          jenis: serializeMulti(jenis),
+          sort_by: sort_by || undefined,
+          sort_dir: sort_dir || undefined,
+          page,
+          limit,
+        },
+      });
+      return {
+        data: res.data || [],
+        sumber_data: res.sumber_data || 'simulasi_historis',
+        batch: res.batch || null,
+        rekonsiliasi: res.rekonsiliasi || null,
+        ringkasan: res.ringkasan || {
+          total_transaksi: 0,
+          total_unit: 0,
+          per_jenis: { umum: 0, resep: 0, retur: 0, kedaluwarsa: 0 },
+          periode: { dari: null, sampai: null },
+        },
+        meta: res.meta || { total: 0, page: 1, limit, total_pages: 1 },
+      };
+    },
+
     async getRiwayatPenyesuaian() {
       const res = await apiRequest('/penyesuaian-stok', { query: { limit: 200 } });
       return (res.data || []).map((log) => ({

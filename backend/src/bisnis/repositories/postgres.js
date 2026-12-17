@@ -737,6 +737,149 @@ function buatRepo(exec, pool) {
       return rows[0] || null;
     },
 
+    // ---- Riwayat Transaksi Keluar (baca-saja, data historis simulasi) ----
+    async daftarTransaksiKeluar({ batch_id, search, kategori, jenis, dari, sampai, sort_by = 'tanggal', sort_dir = 'desc', page = 1, limit = 50 } = {}) {
+      const PETA_SORT_KELUAR = {
+        transaksi_id: 't.transaksi_id',
+        tanggal: 't.tanggal',
+        batch_id: 't.batch_id',
+        nama_obat: "COALESCE(o.nama_obat, '')",
+        kategori: "COALESCE(o.kategori, 'Umum')",
+        jumlah: 't.jumlah',
+        jenis: 't.jenis',
+      };
+      const kolomSort = PETA_SORT_KELUAR[sort_by] || 't.tanggal';
+      const arah = String(sort_dir || 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+      const orderBy = sort_by === 'transaksi_id'
+        ? `t.transaksi_id ${arah}`
+        : `${kolomSort} ${arah}, t.transaksi_id ${arah}`;
+
+      const uraiMulti = (val, lower = false) => {
+        if (!val) return [];
+        const arr = Array.isArray(val) ? val : String(val).split(',');
+        return Array.from(
+          new Set(
+            arr
+              .map((x) => (lower ? String(x).trim().toLowerCase() : String(x).trim()))
+              .filter((x) => x && x.toLowerCase() !== 'semua')
+          )
+        );
+      };
+
+      const kategoriList = uraiMulti(kategori, false);
+      const jenisList = uraiMulti(jenis, true);
+
+      const where = [];
+      const params = [];
+
+      if (batch_id) {
+        params.push(String(batch_id));
+        where.push(`t.batch_id = ${p(params.length)}`);
+      }
+      if (kategoriList.length > 0) {
+        params.push(kategoriList);
+        where.push(`COALESCE(o.kategori, 'Umum') = ANY(${p(params.length)}::text[])`);
+      }
+      if (jenisList.length > 0) {
+        params.push(jenisList);
+        where.push(`t.jenis = ANY(${p(params.length)}::text[])`);
+      }
+      if (dari) {
+        params.push(String(dari));
+        where.push(`t.tanggal >= ${p(params.length)}::date`);
+      }
+      if (sampai) {
+        params.push(String(sampai));
+        where.push(`t.tanggal <= ${p(params.length)}::date`);
+      }
+      if (search) {
+        params.push(`%${String(search).trim()}%`);
+        where.push(`(COALESCE(o.nama_obat, '') ILIKE ${p(params.length)} OR COALESCE(o.kategori, '') ILIKE ${p(params.length)} OR COALESCE(b.no_batch, '') ILIKE ${p(params.length)} OR t.batch_id ILIKE ${p(params.length)})`);
+      }
+
+      const klausaWhere = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const fromJoin = `
+        FROM transaksi_keluar t
+        JOIN batch_stok b ON b.batch_id = t.batch_id
+        LEFT JOIN obat o ON o.obat_id = b.obat_id
+        LEFT JOIN distributor d ON d.dist_id = COALESCE(b.dist_id, o.dist_id)
+      `;
+
+      const ringkasRows = await q(
+        `SELECT COUNT(*)::int AS total,
+                COALESCE(SUM(t.jumlah), 0)::int AS total_unit,
+                COALESCE(SUM(CASE WHEN t.jenis = 'umum' THEN t.jumlah ELSE 0 END), 0)::int AS unit_umum,
+                COALESCE(SUM(CASE WHEN t.jenis = 'resep' THEN t.jumlah ELSE 0 END), 0)::int AS unit_resep,
+                COALESCE(SUM(CASE WHEN t.jenis = 'retur' THEN t.jumlah ELSE 0 END), 0)::int AS unit_retur,
+                COALESCE(SUM(CASE WHEN t.jenis = 'kedaluwarsa' THEN t.jumlah ELSE 0 END), 0)::int AS unit_kedaluwarsa,
+                TO_CHAR(MIN(t.tanggal), 'YYYY-MM-DD') AS tgl_min,
+                TO_CHAR(MAX(t.tanggal), 'YYYY-MM-DD') AS tgl_max
+           ${fromJoin}
+          ${klausaWhere}`,
+        params
+      );
+
+      const r = ringkasRows[0] || {};
+      const total = Number(r.total || 0);
+      const lim = Math.min(200, Math.max(1, Number(limit) || 50));
+      const pg = Math.max(1, Number(page) || 1);
+      const totalPages = Math.max(1, Math.ceil(total / lim));
+      const offset = (pg - 1) * lim;
+
+      const paramsHalaman = [...params, lim, offset];
+      const items = await q(
+        `SELECT t.transaksi_id,
+                t.transaksi_id AS id,
+                TO_CHAR(t.tanggal, 'YYYY-MM-DD') AS tanggal,
+                t.batch_id,
+                b.no_batch AS nomor_batch,
+                b.obat_id,
+                COALESCE(o.nama_obat, '-') AS nama_obat,
+                COALESCE(o.kategori, 'Umum') AS kategori,
+                COALESCE(o.satuan, 'unit') AS satuan,
+                COALESCE(b.dist_id, o.dist_id) AS distributor_id,
+                COALESCE(d.nama_samaran, '-') AS nama_distributor,
+                t.jumlah,
+                t.jenis
+           ${fromJoin}
+          ${klausaWhere}
+          ORDER BY ${orderBy}
+          LIMIT ${p(params.length + 1)} OFFSET ${p(params.length + 2)}`,
+        paramsHalaman
+      );
+
+      const katRows = await q(
+        `SELECT DISTINCT COALESCE(kategori, 'Umum') AS kategori
+           FROM obat
+          WHERE is_active = true
+          ORDER BY 1 ASC`
+      );
+      const daftarKategori = katRows.map((row) => row.kategori).filter(Boolean);
+
+      return {
+        items,
+        total,
+        page: pg,
+        limit: lim,
+        total_pages: totalPages,
+        ringkasan: {
+          total_transaksi: total,
+          total_unit: Number(r.total_unit || 0),
+          per_jenis: {
+            umum: Number(r.unit_umum || 0),
+            resep: Number(r.unit_resep || 0),
+            retur: Number(r.unit_retur || 0),
+            kedaluwarsa: Number(r.unit_kedaluwarsa || 0),
+          },
+          periode: {
+            dari: r.tgl_min || null,
+            sampai: r.tgl_max || null,
+          },
+          daftar_kategori: daftarKategori,
+        },
+      };
+    },
+
     // ---- Generator ID VARCHAR Atomik ----
     async buatDaftarIdBerikutnya(entitas, jumlah = 1) {
       const spek = spesifikasiId(entitas);

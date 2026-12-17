@@ -239,6 +239,40 @@ function buatRouterBisnis({ bisnis, auth = {}, cronSecret } = {}) {
     return ok(res, 'Detail batch berhasil dimuat', await bisnis.laporan.detailBatch(id));
   }));
 
+  // ---- Riwayat barang keluar (transaksi_keluar, baca-saja, data simulasi historis) ----
+  r.get('/transaksi-keluar', wajibLogin, h(async (req, res) => {
+    const q = validasi(skema.queryTransaksiKeluar, req.query || {});
+    const hasil = await bisnis.laporan.daftarTransaksiKeluar(q);
+    return ok(res, 'Riwayat barang keluar berhasil dimuat', hasil.items, {
+      sumber_data: hasil.sumber_data,
+      ringkasan: hasil.ringkasan,
+      meta: {
+        total: hasil.total,
+        page: hasil.page,
+        limit: hasil.limit,
+        total_pages: hasil.total_pages,
+      },
+    });
+  }));
+
+  r.get('/batches/:id/transaksi-keluar', wajibLogin, h(async (req, res) => {
+    const { id } = validasi(skema.paramId, req.params);
+    const q = validasi(skema.queryTransaksiKeluar, req.query || {});
+    const hasil = await bisnis.laporan.riwayatKeluarBatch(id, q);
+    return ok(res, 'Riwayat barang keluar batch berhasil dimuat', hasil.items, {
+      sumber_data: hasil.sumber_data,
+      batch: hasil.batch,
+      rekonsiliasi: hasil.rekonsiliasi,
+      ringkasan: hasil.ringkasan,
+      meta: {
+        total: hasil.total,
+        page: hasil.page,
+        limit: hasil.limit,
+        total_pages: hasil.total_pages,
+      },
+    });
+  }));
+
   // ---- Kalender (openapi: /kalender/milestones, /kalender/export.ics; docs/03 §10.2: /kalender/ekspor-ics) ----
   r.get('/kalender/milestones', wajibLogin, h(async (req, res) => {
     const { rentang, items } = await bisnis.laporan.milestoneBulanan(req.query);

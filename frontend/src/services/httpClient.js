@@ -17,7 +17,7 @@ export const API_BASE_URL = RAW_BASE.replace(/\/$/, '');
 const TOKEN_KEY = 'simaaf_token';
 const USER_KEY = 'simaaf_user';
 
-const MASTER_CACHE_PREFIXES = ['/obat', '/distributor', '/pengaturan', '/kalender/hari-libur'];
+const MASTER_CACHE_PREFIXES = ['/obat', '/distributor', '/pengaturan', '/kalender/hari-libur', '/transaksi-keluar'];
 const NO_CACHE_GET_PREFIXES = ['/auth', '/health', '/kalender/export.ics', '/kalender/ekspor-ics'];
 const NO_INVALIDATE_MUTATION_PATHS = ['/auth/login', '/risiko/simulasi'];
 
