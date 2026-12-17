@@ -12,6 +12,7 @@ const MASTER_PREFIXES = [
   '/distributor',
   '/pengaturan',
   '/kalender/hari-libur',
+  '/transaksi-keluar',
 ];
 
 const EXCLUDED_GET_PREFIXES = [

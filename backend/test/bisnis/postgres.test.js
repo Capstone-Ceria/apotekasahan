@@ -125,3 +125,40 @@ test('buatObat mengunci advisory lock, membuat kode_obat OBT###, dan menyisipkan
   assert.equal(pool.log[2].p[1], 'OBT213');
   assert.equal(pool.log[2].p[9], 'D01');
 });
+
+test('daftarTransaksiKeluar menyusun JOIN batch_stok/obat, filter parameter, agregat per_jenis, dan LIMIT/OFFSET', async () => {
+  const pool = poolPalsu();
+  pool.query = async (t, p) => {
+    pool.log.push({ t: t.trim(), p, via: 'pool' });
+    if (t.includes('COUNT(*)::int AS total')) {
+      return {
+        rows: [{
+          total: 2,
+          total_unit: 25,
+          unit_umum: 15,
+          unit_resep: 10,
+          unit_retur: 0,
+          unit_kedaluwarsa: 0,
+          tgl_min: '2026-10-01',
+          tgl_max: '2026-10-15',
+        }],
+      };
+    }
+    if (t.includes('SELECT DISTINCT COALESCE(kategori')) {
+      return { rows: [{ kategori: 'Analgesik' }, { kategori: 'Antibiotik' }] };
+    }
+    return { rows: [{ id: 1, tanggal: '2026-10-15', batch_id: 'B00001', kategori: 'Analgesik', jumlah: 10, jenis: 'resep' }] };
+  };
+  const repo = buatRepoPostgres(pool);
+  const res = await repo.daftarTransaksiKeluar({ batch_id: 'B00001', kategori: 'Analgesik,Antibiotik', jenis: 'umum,resep', search: 'Paracetamol', sort_by: 'kategori', sort_dir: 'asc', page: 2, limit: 25 });
+  assert.equal(res.total, 2);
+  assert.equal(res.ringkasan.total_unit, 25);
+  assert.equal(res.ringkasan.per_jenis.resep, 10);
+  assert.deepEqual(res.ringkasan.daftar_kategori, ['Analgesik', 'Antibiotik']);
+  assert.match(pool.log[0].t, /FROM transaksi_keluar t\s+JOIN batch_stok b ON b\.batch_id = t\.batch_id/);
+  assert.match(pool.log[0].t, /WHERE t\.batch_id = \$1 AND COALESCE\(o\.kategori, 'Umum'\) = ANY\(\$2::text\[\]\) AND t\.jenis = ANY\(\$3::text\[\]\)/);
+  assert.deepEqual(pool.log[0].p, ['B00001', ['Analgesik', 'Antibiotik'], ['umum', 'resep'], '%Paracetamol%']);
+  assert.match(pool.log[1].t, /ORDER BY COALESCE\(o\.kategori, 'Umum'\) ASC, t\.transaksi_id ASC/);
+  assert.match(pool.log[1].t, /LIMIT \$5 OFFSET \$6/);
+  assert.deepEqual(pool.log[1].p, ['B00001', ['Analgesik', 'Antibiotik'], ['umum', 'resep'], '%Paracetamol%', 25, 25]);
+});

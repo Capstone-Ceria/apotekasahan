@@ -283,9 +283,9 @@ Riwayat barang keluar per batch dari data simulasi (15.458 baris, 1 November 202
 
 | Kolom | Tipe | Keterangan |
 |---|---|---|
+| transaksi_id | INTEGER | PK |
 | tanggal | DATE | |
-| batch_id | VARCHAR(20) | FK → `batch_stok` |
-| obat_id | INTEGER | Redundan dengan `batch_stok.obat_id` |
+| batch_id | VARCHAR(20) | FK → `batch_stok` (join `batch_stok.obat_id` untuk informasi obat) |
 | jumlah | INTEGER | |
 | jenis | VARCHAR | `umum`, `resep`, `retur`, `kedaluwarsa`. **Penjualan hanya `umum` dan `resep`** |
 
