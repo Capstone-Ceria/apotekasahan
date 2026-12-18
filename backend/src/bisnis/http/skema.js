@@ -111,7 +111,10 @@ function buatSkema(konfigurasi) {
 
     queryBatch: Joi.object({
       page: Joi.number().integer().min(1).default(1),
-      limit: Joi.number().integer().min(1).max(500).default(20),
+      // Maks 5000 supaya frontend bisa ambil seluruh batch (±1.400) dalam satu request:
+      // backend memang memuat semua batch per request, jadi memecah ke banyak halaman
+      // hanya mengulang query penuh dan bisa menghasilkan halaman dari waktu berbeda.
+      limit: Joi.number().integer().min(1).max(5000).default(20),
       search: Joi.string().allow('').max(100),
       distributor_id: idDistributor,
       obat_id: idObat,

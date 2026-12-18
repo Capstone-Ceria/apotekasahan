@@ -307,3 +307,24 @@ test('GET/PUT /api/v1/pengaturan/rak: sinkronisasi folder rak dan pemetaan batch
     .send({ folders: 'bukan-array', batch_map: [] })
     .expect(400);
 });
+
+test('GET /batches menerima limit sampai 5000 agar frontend cukup satu request, dan menolak di atasnya', async () => {
+  const { app } = buatAppLengkap();
+  const { body: login } = await request(app)
+    .post('/api/v1/auth/login')
+    .send({ email: 'admin@apotek.local', password: 'admin123' })
+    .expect(200);
+  const authHeader = `Bearer ${login.data.token}`;
+
+  const semua = await request(app)
+    .get('/api/v1/batches?limit=5000&page=1&hanya_aktif=false')
+    .set('Authorization', authHeader)
+    .expect(200);
+  assert.equal(semua.body.meta.limit, 5000);
+  assert.equal(semua.body.meta.total_halaman, 1);
+
+  await request(app)
+    .get('/api/v1/batches?limit=5001')
+    .set('Authorization', authHeader)
+    .expect(400);
+});

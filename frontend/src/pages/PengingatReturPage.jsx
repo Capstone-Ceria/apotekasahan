@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { StatusReturBadge, StatusRisikoBadge } from '../components/common/StatusBadge';
 import { exportToExcelCsv } from '../utils/fileTools';
 import { formatRupiah } from '../utils/formatters';
+import { useCacheRefresh } from '../hooks/useCacheRefresh';
 import { BeritaAcaraModal } from '../components/retur/BeritaAcaraModal';
 import { BatchActionModal } from '../components/retur/BatchActionModal';
 import {
@@ -62,6 +63,9 @@ export function PengingatReturPage({
   useEffect(() => {
     loadPengingat();
   }, []);
+
+  // loadPengingat tidak menampilkan spinner bila data sudah ada
+  useCacheRefresh(() => loadPengingat(), ['/pengingat', '/batches', '/distributor']);
 
   useEffect(() => {
     if (!initialSearch) return;

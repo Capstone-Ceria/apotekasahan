@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { api, USE_MOCK, hitungSelisihHari, isBatchActive } from '../services/api';
+import { useCacheRefresh } from '../hooks/useCacheRefresh';
 import { useAuth } from '../context/AuthContext';
 import { StatusReturBadge, StatusRisikoBadge } from '../components/common/StatusBadge';
 import { BatchActionModal } from '../components/retur/BatchActionModal';
@@ -78,8 +79,8 @@ export function InventoriBatchPage({
   const [newFolderName, setNewFolderName] = useState('');
   const [newFolderTone, setNewFolderTone] = useState('emerald');
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = async ({ senyap = false } = {}) => {
+    if (!senyap) setLoading(true);
     try {
       const [batchRes, distRes, oList, sData, prof, rackCfg, katList] = await Promise.all([
         api.getBatches(),
@@ -133,6 +134,13 @@ export function InventoriBatchPage({
   useEffect(() => {
     loadData();
   }, []);
+
+  useCacheRefresh(() => loadData({ senyap: true }), [
+    '/batches',
+    '/obat',
+    '/distributor',
+    '/pengaturan',
+  ]);
 
   useEffect(() => {
     if (initialSearch) {

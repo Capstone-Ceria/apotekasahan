@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { api, USE_MOCK } from '../services/api';
+import { useCacheRefresh } from '../hooks/useCacheRefresh';
 import { useAuth } from '../context/AuthContext';
 import {
   parseUploadedDocument,
@@ -49,6 +50,8 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
   useEffect(() => {
     loadBatchesAndLogs();
   }, []);
+
+  useCacheRefresh(() => loadBatchesAndLogs(), ['/batches', '/penyesuaian-stok', '/obat', '/distributor']);
 
   useEffect(() => {
     if (preselectedBatch && batches.length > 0) {

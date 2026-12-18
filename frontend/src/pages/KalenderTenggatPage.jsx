@@ -15,6 +15,7 @@ import {
   Building2,
 } from 'lucide-react';
 import { api, USE_MOCK } from '../services/api';
+import { useCacheRefresh } from '../hooks/useCacheRefresh';
 import { exportCalendarIcs, exportToExcelCsv } from '../utils/fileTools';
 import {
   NAMA_BULAN,
@@ -98,11 +99,19 @@ export function KalenderTenggatPage() {
   const [noteCategory, setNoteCategory] = useState('merah');
   const [feedbackMsg, setFeedbackMsg] = useState(null);
 
+  // Naik setiap kali cache batch/catatan diperbarui di latar -> muat ulang senyap
+  const [refreshTick, setRefreshTick] = useState(0);
+  useCacheRefresh(() => setRefreshTick((t) => t + 1), [
+    '/batches',
+    '/pengaturan',
+    '/kalender/catatan',
+  ]);
+
   useEffect(() => {
     let active = true;
     const fetchCalendarData = async () => {
       try {
-        setLoading(true);
+        if (refreshTick === 0) setLoading(true);
         const [resBatches, resSettings, resNotes] = await Promise.all([
           api.getBatches(),
           api.getSettings().catch(() => null),
@@ -128,7 +137,7 @@ export function KalenderTenggatPage() {
     return () => {
       active = false;
     };
-  }, [realTodayIso]);
+  }, [realTodayIso, refreshTick]);
 
   const showNotice = (text) => {
     setFeedbackMsg(text);

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Boxes, CalendarDays, PackageX, RefreshCw, TrendingUp } from 'lucide-react';
 import { api, USE_MOCK } from '../services/api';
 import { formatRupiah } from '../utils/formatters';
+import { useCacheRefresh } from '../hooks/useCacheRefresh';
 
 function bulanLokalSekarang() {
   const sekarang = new Date();
@@ -27,10 +28,13 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
     setBulan((saatIni) => (saatIni === bulanAcuan ? saatIni : bulanAcuan));
   }, [tanggalAcuan]);
 
-  const muatAnalitik = async (manual = false) => {
+  // mode: 'awal' (spinner penuh), 'manual' (tombol refresh), 'senyap' (pembaruan cache latar)
+  const muatAnalitik = async (mode = 'awal') => {
+    const manual = mode === true || mode === 'manual';
+    const senyap = mode === 'senyap';
     if (manual) setRefreshing(true);
-    else setLoading(true);
-    setError('');
+    else if (!senyap) setLoading(true);
+    if (!senyap) setError('');
     try {
       setData(await api.getDashboardAnalytics(bulan, { forceRefresh: manual }));
     } catch (e) {
@@ -45,6 +49,8 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
   useEffect(() => {
     muatAnalitik();
   }, [bulan]);
+
+  useCacheRefresh(() => muatAnalitik('senyap'), ['/dashboard/analitik']);
 
   const periode = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' })
     .format(new Date(`${bulan}-01T00:00:00`));

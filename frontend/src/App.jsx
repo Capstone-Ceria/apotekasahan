@@ -14,6 +14,7 @@ import { LaporanAuditPage } from './pages/LaporanAuditPage';
 import { PengaturanPage } from './pages/PengaturanPage';
 import { KalenderTenggatPage } from './pages/KalenderTenggatPage';
 import { api } from './services/api';
+import { useCacheRefresh } from './hooks/useCacheRefresh';
 
 function MainApp() {
   const { user, loading, isAdmin } = useAuth();
@@ -95,6 +96,11 @@ function MainApp() {
     window.addEventListener('online', onBackOnline);
     return () => window.removeEventListener('online', onBackOnline);
   }, [user]);
+
+  // Badge pengingat & tanggal acuan ikut diperbarui saat cache-nya diperbarui di latar
+  useCacheRefresh(() => {
+    if (user) refreshBadgeAndSettings();
+  }, ['/pengingat', '/pengaturan']);
 
   useEffect(() => {
     if (user) {

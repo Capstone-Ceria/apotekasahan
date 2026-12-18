@@ -12,6 +12,9 @@ import {
 } from './httpClient';
 import { SAMPLE_FAKTUR_EXTRACTION, INITIAL_SETTINGS } from './mockData';
 
+// Harus <= batas `limit` queryBatch di backend (bisnis/http/skema.js)
+const BATCH_FETCH_LIMIT = 5000;
+
 function formatTanggalLog(val) {
   if (!val) return '-';
   const s = String(val);
@@ -278,8 +281,11 @@ export function buatLiveApi({
 
     // ---- Inventori batch ----
     async getBatches(filters = {}) {
+      // Satu request untuk semua batch. Dulu diambil per 500 dan tiap halaman di-cache
+      // terpisah, sehingga halaman bisa berasal dari waktu berbeda (batch dobel/hilang)
+      // dan tiap halaman membuat backend membaca seluruh tabel batch.
       const baseQuery = {
-        limit: 500,
+        limit: BATCH_FETCH_LIMIT,
         hanya_aktif: filters.hanya_aktif === false ? 'false' : 'true',
       };
       if (filters.search) baseQuery.search = filters.search;
@@ -296,19 +302,26 @@ export function buatLiveApi({
       let allRows = Array.isArray(res.data) ? [...res.data] : [];
       const totalHalaman = Number(res.meta?.total_halaman || 1);
       if (totalHalaman > 1) {
+        // Jaga-jaga bila batch > BATCH_FETCH_LIMIT: ambil halaman berikutnya tanpa cache
+        // lokal agar tidak tercampur halaman lama, lalu buang id ganda.
         const extraReqs = [];
         for (let p = 2; p <= totalHalaman; p += 1) {
           extraReqs.push(
             apiRequest('/batches', {
               query: { ...baseQuery, page: p },
-              forceRefresh,
+              cache: false,
             })
           );
         }
         const extraResponses = await Promise.all(extraReqs);
+        const seen = new Set(allRows.map((row) => String(row.id)));
         for (const extra of extraResponses) {
-          if (Array.isArray(extra?.data)) {
-            allRows = allRows.concat(extra.data);
+          if (!Array.isArray(extra?.data)) continue;
+          for (const row of extra.data) {
+            const key = String(row.id);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            allRows.push(row);
           }
         }
       }

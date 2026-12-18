@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
 import { formatRupiah } from '../utils/formatters';
+import { useCacheRefresh } from '../hooks/useCacheRefresh';
 import { exportToExcelCsv } from '../utils/fileTools';
 import {
   exportToPdf,
@@ -260,10 +261,19 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
     outgoingPage,
   ]);
 
+  // Naik setiap kali cache laporan diperbarui di latar -> muat ulang senyap
+  const [reportsTick, setReportsTick] = useState(0);
+  useCacheRefresh(() => setReportsTick((t) => t + 1), [
+    '/batches',
+    '/penyesuaian-stok',
+    '/retur',
+    '/pembuangan',
+  ]);
+
   useEffect(() => {
     let active = true;
     const loadReports = async () => {
-      setLoading(true);
+      if (reportsTick === 0) setLoading(true);
       try {
         const [batchRes, sLogs, rLogs, dLogs] = await Promise.all([
           api.getBatches(),
@@ -286,7 +296,7 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reportsTick]);
 
   const unifiedRecords = useMemo(
     () => buildUnifiedAuditRecords(stockLogs, returnLogs, disposalLogs, batches),
