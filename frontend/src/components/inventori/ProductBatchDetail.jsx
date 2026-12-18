@@ -1,6 +1,7 @@
-import React from 'react';
-import { hitungSelisihHari, isBatchActive } from '../../services/api';
+import React, { useState } from 'react';
+import { api, hitungSelisihHari, isBatchActive } from '../../services/api';
 import { StatusReturBadge, StatusRisikoBadge } from '../common/StatusBadge';
+import { TransaksiKeluarTable } from '../common/TransaksiKeluarTable';
 import { formatRupiah } from '../../utils/formatters';
 import {
   Folder,
@@ -12,7 +13,146 @@ import {
   Trash2,
   Tag,
   BellRing,
+  History,
+  ChevronDown,
+  Loader2,
 } from 'lucide-react';
+
+function BatchOutgoingPanel({ batch }) {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [page, setPage] = useState(1);
+  const [sortBy, setSortBy] = useState('tanggal');
+  const [sortDir, setSortDir] = useState('desc');
+  const [payload, setPayload] = useState(null);
+
+  const fetchPage = async (targetPage = 1, targetSortBy = sortBy, targetSortDir = sortDir) => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await api.getBatchTransaksiKeluar(batch.id, {
+        page: targetPage,
+        limit: 25,
+        sort_by: targetSortBy,
+        sort_dir: targetSortDir,
+      });
+      setPayload(res);
+      setPage(targetPage);
+      setSortBy(targetSortBy);
+      setSortDir(targetSortDir);
+    } catch (err) {
+      setError(err?.message || 'Gagal memuat riwayat keluar batch.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleToggle = () => {
+    const next = !open;
+    setOpen(next);
+    if (next && !payload && !loading) {
+      fetchPage(1, sortBy, sortDir);
+    }
+  };
+
+  const rekon = payload?.rekonsiliasi;
+  const rows = payload?.data || [];
+  const meta = payload?.meta || { total: 0, page: 1, limit: 25, total_pages: 1 };
+
+  return (
+    <div className="border-t border-slate-100 pt-2">
+      <button
+        type="button"
+        data-testid={`toggle-riwayat-keluar-${batch.id}`}
+        onClick={handleToggle}
+        className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100/90 border border-slate-200/70 text-xs font-bold text-slate-700 transition cursor-pointer"
+      >
+        <span className="inline-flex items-center gap-1.5 min-w-0">
+          <History className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+          <span className="truncate">Riwayat Keluar Batch</span>
+          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[9.5px] font-bold shrink-0">
+            Data Simulasi
+          </span>
+        </span>
+        <ChevronDown
+          className={`w-4 h-4 text-slate-400 transition-transform shrink-0 ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <div
+          data-testid={`panel-riwayat-keluar-${batch.id}`}
+          className="mt-2 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="text-[11px] font-bold text-slate-700">
+              Riwayat Barang Keluar (Baca-Saja)
+            </span>
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+              Data Simulasi (Nov 2025 – Okt 2026)
+            </span>
+          </div>
+
+          {loading && !payload ? (
+            <div className="py-4 flex items-center justify-center gap-2 text-xs text-slate-500">
+              <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+              <span>Memuat riwayat keluar batch...</span>
+            </div>
+          ) : error ? (
+            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">
+              {error}
+            </div>
+          ) : (
+            <>
+              {rekon && (
+                <div className="grid grid-cols-3 gap-2 text-xs">
+                  <div className="rounded-lg bg-white border border-slate-200/80 px-2.5 py-1.5">
+                    <span className="text-[10px] text-slate-500 block">Stok Awal</span>
+                    <strong className="text-slate-900 tabular-nums">{rekon.jumlah_awal}</strong>
+                  </div>
+                  <div className="rounded-lg bg-white border border-slate-200/80 px-2.5 py-1.5">
+                    <span className="text-[10px] text-slate-500 block">Total Keluar</span>
+                    <strong className="text-rose-700 tabular-nums">-{rekon.total_keluar}</strong>
+                    <span className="text-[9.5px] text-slate-400 block tabular-nums truncate">
+                      U:{rekon.per_jenis?.umum || 0} • R:{rekon.per_jenis?.resep || 0} • Ret:{rekon.per_jenis?.retur || 0} • ED:{rekon.per_jenis?.kedaluwarsa || 0}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-white border border-slate-200/80 px-2.5 py-1.5">
+                    <span className="text-[10px] text-slate-500 block">Sisa Saat Ini</span>
+                    <strong className="text-emerald-700 tabular-nums">{rekon.jumlah_saat_ini}</strong>
+                    {rekon.selisih_lain !== 0 && (
+                      <span className="text-[9.5px] text-slate-400 block tabular-nums">
+                        Penyesuaian lain: {rekon.selisih_lain > 0 ? `+${rekon.selisih_lain}` : rekon.selisih_lain}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {rows.length === 0 ? (
+                <p className="text-[11px] text-slate-500 py-2 text-center">
+                  Belum ada catatan transaksi keluar pada data simulasi Nov 2025 – Okt 2026 untuk batch ini.
+                </p>
+              ) : (
+                <TransaksiKeluarTable
+                  rows={rows}
+                  meta={meta}
+                  sortBy={sortBy}
+                  sortDir={sortDir}
+                  loading={loading}
+                  compact
+                  onSortChange={(col, dir) => fetchPage(1, col, dir)}
+                  onPageChange={(nextPage) => fetchPage(nextPage, sortBy, sortDir)}
+                />
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function ProductBatchDetail({
   selectedProduct,
@@ -236,6 +376,8 @@ export function ProductBatchDetail({
                   </button>
                 )}
               </div>
+
+              <BatchOutgoingPanel batch={b} />
             </div>
           );
         })}

@@ -42,30 +42,35 @@ test('perbaruiBatch hanya mengizinkan kolom yang dikenal dan menyinkronkan statu
   assert.deepEqual(pool.log[0].p, ['B00007', 0, 'sudah_diretur', false]);
 });
 
-test('analitik bulanan memakai harga acuan obat untuk nilai stok dan omzet serta membatasi risiko pada bulan ED', async () => {
+test('analitik bulanan memakai harga batch (fallback harga acuan), hanya penjualan umum/resep, dan membatasi risiko pada bulan ED', async () => {
   const pool = poolPalsu();
   await buatRepoPostgres(pool).ringkasanAnalitikBulanan({ bulan: '2026-11' });
   const { t, p } = pool.log[0];
   assert.deepEqual(p, ['2026-11-01']);
   assert.match(t, /b\.status_aktif IS TRUE/);
   assert.match(t, /b\.status_risiko = 'tinggi' OR b\.status_retur = 'lewat_batas'/);
-  assert.match(t, /SUM\(b\.sisa_akhir \* o\.harga_beli_ref\)/);
+  assert.match(t, /SUM\(b\.sisa_akhir \* COALESCE\(b\.harga, o\.harga_beli_ref\)\)/);
+  assert.doesNotMatch(t, /\* o\.harga_beli_ref\)/);
   assert.match(t, /b\.exp >= \$1::date[\s\S]*b\.exp < \(\$1::date \+ INTERVAL '1 month'\)/);
-  assert.match(t, /t\.tanggal >= \$1::date[\s\S]*t\.tanggal < \(\$1::date \+ INTERVAL '1 month'\)/);
-  assert.match(t, /SUM\(t\.jumlah \* o\.harga_beli_ref\)/);
-  assert.match(t, /BOOL_OR\(o\.harga_beli_ref IS NULL\)/);
-  assert.match(t, /b\.batas_retur < b\.exp/);
+  assert.match(t, /t\.jenis IN \('umum', 'resep'\)[\s\S]*t\.tanggal >= \$1::date[\s\S]*t\.tanggal < \(\$1::date \+ INTERVAL '1 month'\)/);
+  assert.match(t, /SUM\(t\.jumlah \* COALESCE\(b\.harga, o\.harga_beli_ref\)\)/);
+  assert.match(t, /BOOL_OR\(COALESCE\(b\.harga, o\.harga_beli_ref\) IS NULL\)/);
+  // Stok kedaluwarsa: hanya yang sudah tidak bisa diretur (filter lama `batas_retur < exp` selalu benar)
+  assert.doesNotMatch(t, /b\.batas_retur < b\.exp/);
+  assert.match(t, /b\.batas_retur IS NULL OR b\.status_retur IN \('lewat_batas', 'tidak_bisa_diretur'\)/);
 
   const kategoriQuery = pool.log[1];
   assert.deepEqual(kategoriQuery.p, ['2026-11-01']);
+  assert.match(kategoriQuery.t, /t\.jenis IN \('umum', 'resep'\)/);
   assert.match(kategoriQuery.t, /FROM transaksi_keluar t[\s\S]*GROUP BY COALESCE\(o\.kategori, 'Tanpa Kategori'\)/);
-  assert.match(kategoriQuery.t, /SUM\(t\.jumlah \* o\.harga_beli_ref\)/);
+  assert.match(kategoriQuery.t, /SUM\(t\.jumlah \* COALESCE\(b\.harga, o\.harga_beli_ref\)\)/);
   assert.match(kategoriQuery.t, /ORDER BY total_penjualan DESC NULLS LAST, kategori ASC/);
 
   const riwayatQuery = pool.log[2];
   assert.deepEqual(riwayatQuery.p, ['2026-11-01']);
   assert.match(riwayatQuery.t, /generate_series\([\s\S]*INTERVAL '11 months'[\s\S]*INTERVAL '1 month'/);
   assert.match(riwayatQuery.t, /SUM\(t\.jumlah\)/);
+  assert.match(riwayatQuery.t, /t\.jenis IN \('umum', 'resep'\)/);
   assert.match(riwayatQuery.t, /LEFT JOIN total_bulanan USING \(awal_bulan\)/);
   assert.match(riwayatQuery.t, /COALESCE\(total_bulanan\.total_penjualan, 0\)/);
 
@@ -124,4 +129,41 @@ test('buatObat mengunci advisory lock, membuat kode_obat OBT###, dan menyisipkan
   assert.equal(pool.log[2].p[0], 213);
   assert.equal(pool.log[2].p[1], 'OBT213');
   assert.equal(pool.log[2].p[9], 'D01');
+});
+
+test('daftarTransaksiKeluar menyusun JOIN batch_stok/obat, filter parameter, agregat per_jenis, dan LIMIT/OFFSET', async () => {
+  const pool = poolPalsu();
+  pool.query = async (t, p) => {
+    pool.log.push({ t: t.trim(), p, via: 'pool' });
+    if (t.includes('COUNT(*)::int AS total')) {
+      return {
+        rows: [{
+          total: 2,
+          total_unit: 25,
+          unit_umum: 15,
+          unit_resep: 10,
+          unit_retur: 0,
+          unit_kedaluwarsa: 0,
+          tgl_min: '2026-10-01',
+          tgl_max: '2026-10-15',
+        }],
+      };
+    }
+    if (t.includes('SELECT DISTINCT COALESCE(kategori')) {
+      return { rows: [{ kategori: 'Analgesik' }, { kategori: 'Antibiotik' }] };
+    }
+    return { rows: [{ id: 1, tanggal: '2026-10-15', batch_id: 'B00001', kategori: 'Analgesik', jumlah: 10, jenis: 'resep' }] };
+  };
+  const repo = buatRepoPostgres(pool);
+  const res = await repo.daftarTransaksiKeluar({ batch_id: 'B00001', kategori: 'Analgesik,Antibiotik', jenis: 'umum,resep', search: 'Paracetamol', sort_by: 'kategori', sort_dir: 'asc', page: 2, limit: 25 });
+  assert.equal(res.total, 2);
+  assert.equal(res.ringkasan.total_unit, 25);
+  assert.equal(res.ringkasan.per_jenis.resep, 10);
+  assert.deepEqual(res.ringkasan.daftar_kategori, ['Analgesik', 'Antibiotik']);
+  assert.match(pool.log[0].t, /FROM transaksi_keluar t\s+JOIN batch_stok b ON b\.batch_id = t\.batch_id/);
+  assert.match(pool.log[0].t, /WHERE t\.batch_id = \$1 AND COALESCE\(o\.kategori, 'Umum'\) = ANY\(\$2::text\[\]\) AND t\.jenis = ANY\(\$3::text\[\]\)/);
+  assert.deepEqual(pool.log[0].p, ['B00001', ['Analgesik', 'Antibiotik'], ['umum', 'resep'], '%Paracetamol%']);
+  assert.match(pool.log[1].t, /ORDER BY COALESCE\(o\.kategori, 'Umum'\) ASC, t\.transaksi_id ASC/);
+  assert.match(pool.log[1].t, /LIMIT \$5 OFFSET \$6/);
+  assert.deepEqual(pool.log[1].p, ['B00001', ['Analgesik', 'Antibiotik'], ['umum', 'resep'], '%Paracetamol%', 25, 25]);
 });

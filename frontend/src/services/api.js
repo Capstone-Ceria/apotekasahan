@@ -822,10 +822,18 @@ const mockApi = {
       String(obat.id),
       Number(obat.harga_beli_ref ?? obat.harga_jual),
     ]));
+    // Sama dengan backend: harga beli batch, fallback ke harga acuan obat
+    const hargaBatch = (batch) => {
+      const hargaBeli = batch.harga_beli_satuan;
+      if (hargaBeli !== null && hargaBeli !== undefined && hargaBeli !== '' && Number.isFinite(Number(hargaBeli))) {
+        return Number(hargaBeli);
+      }
+      return hargaObat.get(String(batch.obat_id));
+    };
     const nilaiStok = (list) => {
       const values = list.map((batch) => {
         const jumlah = Number(batch.jumlah_saat_ini || 0);
-        const harga = hargaObat.get(String(batch.obat_id));
+        const harga = hargaBatch(batch);
         if (jumlah > 0 && !Number.isFinite(harga)) return null;
         return jumlah * (harga || 0);
       });
@@ -867,8 +875,7 @@ const mockApi = {
     const expiredBatches = activeBatches.filter((batch) =>
       Number(batch.jumlah_saat_ini) > 0 &&
       dalamBulan(batch.tanggal_kedaluwarsa) &&
-      batch.batas_retur &&
-      batch.batas_retur < batch.tanggal_kedaluwarsa
+      (!batch.batas_retur || ['lewat_batas', 'tidak_bisa_diretur'].includes(batch.status_retur))
     );
 
     return {
@@ -1162,6 +1169,121 @@ const mockApi = {
       localStorage.setItem('simaaf_privacy_mode', String(payload.privacy_mode));
     }
     return { sukses: true, jumlah_batch: payload.batches.length };
+  },
+
+  async getTransaksiKeluar({ batch_id, search, kategori = 'semua', jenis = 'semua', dari, sampai, sort_by = 'tanggal', sort_dir = 'desc', page = 1, limit = 50 } = {}) {
+    const batches = getStorage(STORAGE_KEYS.BATCHES, INITIAL_BATCHES);
+    const derived = [];
+    batches.forEach((b, idx) => {
+      const keluar = Math.max(0, Number(b.jumlah_awal || 0) - Number(b.jumlah_saat_ini || 0));
+      if (keluar <= 0) return;
+      const tgl = b.tanggal_masuk || '2026-10-15';
+      const jenisItem = b.status_retur === 'sudah_diretur' ? 'retur' : idx % 3 === 0 ? 'resep' : 'umum';
+      derived.push({
+        transaksi_id: idx + 1,
+        id: idx + 1,
+        tanggal: String(tgl).slice(0, 10),
+        batch_id: String(b.id),
+        nomor_batch: b.nomor_batch || '-',
+        obat_id: b.obat_id,
+        nama_obat: b.nama_obat || '-',
+        kategori: b.kategori || 'Umum',
+        satuan: b.satuan || 'unit',
+        distributor_id: b.distributor_id,
+        nama_distributor: b.nama_distributor || '-',
+        jumlah: keluar,
+        jenis: jenisItem,
+      });
+    });
+
+    const toSet = (v, lower = false) => {
+      if (!v) return new Set();
+      const arr = Array.isArray(v) ? v : String(v).split(',');
+      return new Set(
+        arr
+          .map((x) => (lower ? String(x).trim().toLowerCase() : String(x).trim()))
+          .filter((x) => x && x.toLowerCase() !== 'semua')
+      );
+    };
+    const q = search ? String(search).trim().toLowerCase() : '';
+    const katSet = toSet(kategori, false);
+    const jenisSet = toSet(jenis, true);
+    const mult = String(sort_dir || 'desc').toLowerCase() === 'asc' ? 1 : -1;
+    const filtered = derived
+      .filter((r) => {
+        if (batch_id && String(r.batch_id) !== String(batch_id)) return false;
+        if (katSet.size > 0 && !katSet.has(r.kategori)) return false;
+        if (jenisSet.size > 0 && !jenisSet.has(String(r.jenis || '').toLowerCase())) return false;
+        if (dari && r.tanggal < dari) return false;
+        if (sampai && r.tanggal > sampai) return false;
+        if (q && !`${r.nama_obat} ${r.kategori} ${r.nomor_batch} ${r.batch_id}`.toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        let diff = 0;
+        if (sort_by === 'transaksi_id') diff = a.transaksi_id - b.transaksi_id;
+        else if (sort_by === 'jumlah') diff = a.jumlah - b.jumlah;
+        else if (sort_by === 'batch_id') diff = String(a.batch_id).localeCompare(String(b.batch_id));
+        else if (sort_by === 'nama_obat') diff = String(a.nama_obat).localeCompare(String(b.nama_obat));
+        else if (sort_by === 'kategori') diff = String(a.kategori).localeCompare(String(b.kategori));
+        else if (sort_by === 'jenis') diff = String(a.jenis).localeCompare(String(b.jenis));
+        else diff = String(a.tanggal).localeCompare(String(b.tanggal));
+        return (diff !== 0 ? diff : a.transaksi_id - b.transaksi_id) * mult;
+      });
+
+    const perJenis = { umum: 0, resep: 0, retur: 0, kedaluwarsa: 0 };
+    let totalUnit = 0;
+    filtered.forEach((r) => {
+      totalUnit += r.jumlah;
+      if (perJenis[r.jenis] !== undefined) perJenis[r.jenis] += r.jumlah;
+    });
+
+    const daftarKategori = Array.from(new Set(batches.map((b) => b.kategori || 'Umum'))).sort((a, b) =>
+      a.localeCompare(b)
+    );
+
+    const lim = Math.min(200, Math.max(1, Number(limit) || 50));
+    const pg = Math.max(1, Number(page) || 1);
+    const offset = (pg - 1) * lim;
+    return {
+      data: filtered.slice(offset, offset + lim),
+      sumber_data: 'simulasi_historis',
+      ringkasan: {
+        total_transaksi: filtered.length,
+        total_unit: totalUnit,
+        per_jenis: perJenis,
+        periode: { dari: '2025-11-01', sampai: '2026-10-31' },
+        daftar_kategori: daftarKategori,
+      },
+      meta: {
+        total: filtered.length,
+        page: pg,
+        limit: lim,
+        total_pages: Math.max(1, Math.ceil(filtered.length / lim)),
+      },
+    };
+  },
+
+  async getBatchTransaksiKeluar(batchId, { kategori = 'semua', jenis = 'semua', sort_by = 'tanggal', sort_dir = 'desc', page = 1, limit = 25 } = {}) {
+    const batches = getStorage(STORAGE_KEYS.BATCHES, INITIAL_BATCHES);
+    const batch = batches.find((b) => String(b.id) === String(batchId));
+    const res = await this.getTransaksiKeluar({ batch_id: batchId, kategori, jenis, sort_by, sort_dir, page, limit });
+    const jumlahAwal = Number(batch?.jumlah_awal ?? 0);
+    const jumlahSaatIni = Number(batch?.jumlah_saat_ini ?? 0);
+    const totalKeluar = Number(res.ringkasan?.total_unit ?? 0);
+    return {
+      ...res,
+      batch: batch
+        ? { id: batch.id, nomor_batch: batch.nomor_batch, nama_obat: batch.nama_obat, satuan: batch.satuan || 'unit' }
+        : null,
+      rekonsiliasi: {
+        jumlah_awal: jumlahAwal,
+        total_keluar: totalKeluar,
+        jumlah_saat_ini: jumlahSaatIni,
+        selisih_lain: jumlahSaatIni - (jumlahAwal - totalKeluar),
+        per_jenis: res.ringkasan.per_jenis,
+      },
+    };
   },
 
   async resetDemoData() {

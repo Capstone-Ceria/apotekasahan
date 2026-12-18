@@ -299,11 +299,11 @@ Dokumen ini mendokumentasikan contoh respons nyata (**sukses** dan **error**) da
 | Field (`data.*`) | Tipe | Penjelasan | Status Kesesuaian |
 | --- | --- | --- | --- |
 | `bulan` | `string (YYYY-MM)` | Periode bulan laporan terpilih. | `✅ Sama` |
-| `nilai_persediaan_aktif` | `number \| null` | Total `sisa_akhir × harga_beli_ref` seluruh batch aktif (`null` bila ada harga acuan kosong). | `✅ Sama` |
+| `nilai_persediaan_aktif` | `number \| null` | Total `sisa_akhir × harga beli batch` (fallback `harga_beli_ref`) seluruh batch aktif; sama dengan total nilai tabel inventori. | `✅ Sama` |
 | `jumlah_batch_berisiko` | `number` | Jumlah batch aktif berisiko (risiko tinggi atau lewat batas retur) yang jatuh tempo ED pada bulan terpilih. | `✅ Sama` |
 | `nilai_stok_berisiko` | `number \| null` | Nilai rupiah stok batch berisiko pada bulan terpilih. | `✅ Sama` |
-| `nilai_stok_kedaluwarsa` | `number \| null` | Nilai rupiah sisa stok batch kedaluwarsa (lewat jendela retur, ED pada bulan terpilih). | `✅ Sama` |
-| `omzet_penjualan` | `number \| null` | Total nilai penjualan (`transaksi_keluar.jumlah × obat.harga_beli_ref`) pada bulan terpilih. | `✅ Sama` |
+| `nilai_stok_kedaluwarsa` | `number \| null` | Nilai rupiah sisa stok batch ber-ED pada bulan terpilih yang sudah tidak bisa diretur (`lewat_batas`/`tidak_bisa_diretur`). | `✅ Sama` |
+| `omzet_penjualan` | `number \| null` | Total nilai penjualan `umum`/`resep` (`transaksi_keluar.jumlah × harga beli batch`) pada bulan terpilih. | `✅ Sama` |
 | `penjualan_per_kategori` | `array<object>` | Daftar `{ kategori, total_penjualan }` diurutkan dari nilai tertinggi. | `✅ Sama` |
 | `penjualan_12_bulan` | `array<object>` | Deret 12 bulan `{ bulan, total_penjualan }` (unit terjual per bulan hingga bulan terpilih). | `✅ Sama` |
 | `distribusi_status_risiko` | `array<object>` | Distribusi `{ status_risiko, jumlah_batch, persentase }` dari seluruh batch. | `✅ Sama` |

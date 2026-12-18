@@ -114,7 +114,68 @@ function buatLayananLaporan(ctx) {
     return kalender.daftarHariLibur(tahun, konfigurasi);
   }
 
-  return { daftarPengingat, notifikasi, tabelInventori, detailBatch, ringkasanAnalitikBulanan, daftarTenggat, milestoneBulanan, kalenderIcs, hariLibur };
+  async function daftarTransaksiKeluar(filter = {}) {
+    if (typeof repo.daftarTransaksiKeluar !== 'function') {
+      return {
+        items: [],
+        total: 0,
+        page: 1,
+        limit: Number(filter.limit) || 50,
+        total_pages: 1,
+        sumber_data: 'simulasi_historis',
+        ringkasan: {
+          total_transaksi: 0,
+          total_unit: 0,
+          per_jenis: { umum: 0, resep: 0, retur: 0, kedaluwarsa: 0 },
+          periode: { dari: null, sampai: null },
+        },
+      };
+    }
+    const hasil = await repo.daftarTransaksiKeluar(filter);
+    return {
+      ...hasil,
+      sumber_data: 'simulasi_historis',
+    };
+  }
+
+  async function riwayatKeluarBatch(batchId, filter = {}) {
+    const row = await repo.ambilBatch(batchId);
+    if (!row) throw galat.tidakDitemukan('Batch tidak ditemukan');
+    const hasil = await daftarTransaksiKeluar({ ...filter, batch_id: batchId });
+    const jumlahAwal = Number(row.jumlah_awal ?? 0);
+    const jumlahSaatIni = Number(row.jumlah_saat_ini ?? 0);
+    const totalKeluar = Number(hasil.ringkasan?.total_unit ?? 0);
+    return {
+      ...hasil,
+      batch: {
+        id: row.id,
+        nomor_batch: row.nomor_batch ?? null,
+        nama_obat: row.nama_obat || '-',
+        satuan: row.satuan || 'unit',
+      },
+      rekonsiliasi: {
+        jumlah_awal: jumlahAwal,
+        total_keluar: totalKeluar,
+        jumlah_saat_ini: jumlahSaatIni,
+        selisih_lain: jumlahSaatIni - (jumlahAwal - totalKeluar),
+        per_jenis: hasil.ringkasan?.per_jenis || { umum: 0, resep: 0, retur: 0, kedaluwarsa: 0 },
+      },
+    };
+  }
+
+  return {
+    daftarPengingat,
+    notifikasi,
+    tabelInventori,
+    detailBatch,
+    ringkasanAnalitikBulanan,
+    daftarTenggat,
+    milestoneBulanan,
+    kalenderIcs,
+    hariLibur,
+    daftarTransaksiKeluar,
+    riwayatKeluarBatch,
+  };
 }
 
 module.exports = { buatLayananLaporan };

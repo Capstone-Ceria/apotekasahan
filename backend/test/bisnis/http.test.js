@@ -40,7 +40,9 @@ test('GET /dashboard/analitik memerlukan admin dan format bulan YYYY-MM', async 
     .set('X-Peran', 'admin')
     .expect(200);
   assert.equal(response.body.data.bulan, '2026-11');
-  assert.equal(response.body.data.nilai_persediaan_aktif, null);
+  // Fixture obat tanpa harga acuan: nilai tetap terhitung dari harga beli batch
+  assert.equal(typeof response.body.data.nilai_persediaan_aktif, 'number');
+  assert.ok(response.body.data.nilai_persediaan_aktif > 0);
   assert.equal(response.body.data.nilai_stok_berisiko, 0);
   assert.equal(typeof response.body.data.jumlah_batch_berisiko, 'number');
   assert.equal(response.body.data.omzet_penjualan, 0);
