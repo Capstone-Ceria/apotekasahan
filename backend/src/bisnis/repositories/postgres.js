@@ -345,12 +345,15 @@ function buatRepo(exec, pool) {
       return q(`${SELECT_BATCH_DAFTAR} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY b.batch_id`, params);
     },
     async ringkasanAnalitikBulanan({ bulan }) {
+      // Nilai rupiah memakai harga beli batch (sama dengan tabel inventori), fallback ke harga acuan obat.
+      // Penjualan hanya transaksi jenis 'umum' & 'resep' (retur/kedaluwarsa bukan penjualan).
+      // Stok kedaluwarsa = sisa batch ber-ED di bulan terpilih yang sudah tidak bisa diretur.
       const parameterBulan = [`${bulan}-01`];
       const [rows, penjualanPerKategori, penjualan12Bulan, distribusiStatusRisiko] = await Promise.all([
         q(`SELECT
            (SELECT CASE
-                     WHEN BOOL_OR(o.harga_beli_ref IS NULL) FILTER (WHERE b.sisa_akhir > 0) THEN NULL
-                     ELSE COALESCE(SUM(b.sisa_akhir * o.harga_beli_ref), 0)
+                     WHEN BOOL_OR(COALESCE(b.harga, o.harga_beli_ref) IS NULL) FILTER (WHERE b.sisa_akhir > 0) THEN NULL
+                     ELSE COALESCE(SUM(b.sisa_akhir * COALESCE(b.harga, o.harga_beli_ref)), 0)
                    END
               FROM batch_stok b
               LEFT JOIN obat o ON o.obat_id = b.obat_id
@@ -363,49 +366,51 @@ function buatRepo(exec, pool) {
                AND b.exp < ($1::date + INTERVAL '1 month')
                AND (b.status_risiko = 'tinggi' OR b.status_retur = 'lewat_batas')) AS jumlah_batch_berisiko,
            (SELECT CASE
-                     WHEN BOOL_OR(o.harga_beli_ref IS NULL) THEN NULL
-                     ELSE COALESCE(SUM(b.sisa_akhir * o.harga_beli_ref), 0)
+                     WHEN BOOL_OR(COALESCE(b.harga, o.harga_beli_ref) IS NULL) THEN NULL
+                     ELSE COALESCE(SUM(b.sisa_akhir * COALESCE(b.harga, o.harga_beli_ref)), 0)
                    END
               FROM batch_stok b
-              JOIN obat o ON o.obat_id = b.obat_id
+              LEFT JOIN obat o ON o.obat_id = b.obat_id
              WHERE b.status_aktif IS TRUE
                AND b.sisa_akhir > 0
                AND b.exp >= $1::date
                AND b.exp < ($1::date + INTERVAL '1 month')
                AND (b.status_risiko = 'tinggi' OR b.status_retur = 'lewat_batas')) AS nilai_stok_berisiko,
            (SELECT CASE
-                     WHEN BOOL_OR(o.harga_beli_ref IS NULL) THEN NULL
-                     ELSE COALESCE(SUM(b.sisa_akhir * o.harga_beli_ref), 0)
+                     WHEN BOOL_OR(COALESCE(b.harga, o.harga_beli_ref) IS NULL) THEN NULL
+                     ELSE COALESCE(SUM(b.sisa_akhir * COALESCE(b.harga, o.harga_beli_ref)), 0)
                    END
               FROM batch_stok b
-              JOIN obat o ON o.obat_id = b.obat_id
+              LEFT JOIN obat o ON o.obat_id = b.obat_id
              WHERE b.status_aktif IS TRUE
                AND b.sisa_akhir > 0
                AND b.exp >= $1::date
                AND b.exp < ($1::date + INTERVAL '1 month')
-               AND b.batas_retur IS NOT NULL
-               AND b.batas_retur < b.exp) AS nilai_stok_kedaluwarsa,
+               AND COALESCE(b.status_retur, '') NOT IN ('sudah_diretur', 'dibuang')
+               AND (b.batas_retur IS NULL OR b.status_retur IN ('lewat_batas', 'tidak_bisa_diretur'))) AS nilai_stok_kedaluwarsa,
            (SELECT CASE
-                     WHEN BOOL_OR(o.harga_beli_ref IS NULL) THEN NULL
-                     ELSE COALESCE(SUM(t.jumlah * o.harga_beli_ref), 0)
+                     WHEN BOOL_OR(COALESCE(b.harga, o.harga_beli_ref) IS NULL) THEN NULL
+                     ELSE COALESCE(SUM(t.jumlah * COALESCE(b.harga, o.harga_beli_ref)), 0)
                    END
               FROM transaksi_keluar t
               JOIN batch_stok b ON b.batch_id = t.batch_id
               LEFT JOIN obat o ON o.obat_id = b.obat_id
-             WHERE t.tanggal >= $1::date
+             WHERE t.jenis IN ('umum', 'resep')
+               AND t.tanggal >= $1::date
                AND t.tanggal < ($1::date + INTERVAL '1 month')) AS omzet_penjualan`,
           parameterBulan
         ),
         q(
           `SELECT COALESCE(o.kategori, 'Tanpa Kategori') AS kategori,
                   CASE
-                    WHEN BOOL_OR(o.harga_beli_ref IS NULL) THEN NULL
-                    ELSE COALESCE(SUM(t.jumlah * o.harga_beli_ref), 0)
+                    WHEN BOOL_OR(COALESCE(b.harga, o.harga_beli_ref) IS NULL) THEN NULL
+                    ELSE COALESCE(SUM(t.jumlah * COALESCE(b.harga, o.harga_beli_ref)), 0)
                   END AS total_penjualan
              FROM transaksi_keluar t
              JOIN batch_stok b ON b.batch_id = t.batch_id
              LEFT JOIN obat o ON o.obat_id = b.obat_id
-            WHERE t.tanggal >= $1::date
+            WHERE t.jenis IN ('umum', 'resep')
+              AND t.tanggal >= $1::date
               AND t.tanggal < ($1::date + INTERVAL '1 month')
             GROUP BY COALESCE(o.kategori, 'Tanpa Kategori')
             ORDER BY total_penjualan DESC NULLS LAST, kategori ASC`,
@@ -423,7 +428,8 @@ function buatRepo(exec, pool) {
                SELECT date_trunc('month', t.tanggal)::date AS awal_bulan,
                       SUM(t.jumlah) AS total_penjualan
                  FROM transaksi_keluar t
-                WHERE t.tanggal >= ($1::date - INTERVAL '11 months')
+                WHERE t.jenis IN ('umum', 'resep')
+                  AND t.tanggal >= ($1::date - INTERVAL '11 months')
                   AND t.tanggal < ($1::date + INTERVAL '1 month')
                 GROUP BY date_trunc('month', t.tanggal)::date
              )

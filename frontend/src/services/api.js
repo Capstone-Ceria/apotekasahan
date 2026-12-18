@@ -822,10 +822,18 @@ const mockApi = {
       String(obat.id),
       Number(obat.harga_beli_ref ?? obat.harga_jual),
     ]));
+    // Sama dengan backend: harga beli batch, fallback ke harga acuan obat
+    const hargaBatch = (batch) => {
+      const hargaBeli = batch.harga_beli_satuan;
+      if (hargaBeli !== null && hargaBeli !== undefined && hargaBeli !== '' && Number.isFinite(Number(hargaBeli))) {
+        return Number(hargaBeli);
+      }
+      return hargaObat.get(String(batch.obat_id));
+    };
     const nilaiStok = (list) => {
       const values = list.map((batch) => {
         const jumlah = Number(batch.jumlah_saat_ini || 0);
-        const harga = hargaObat.get(String(batch.obat_id));
+        const harga = hargaBatch(batch);
         if (jumlah > 0 && !Number.isFinite(harga)) return null;
         return jumlah * (harga || 0);
       });
@@ -867,8 +875,7 @@ const mockApi = {
     const expiredBatches = activeBatches.filter((batch) =>
       Number(batch.jumlah_saat_ini) > 0 &&
       dalamBulan(batch.tanggal_kedaluwarsa) &&
-      batch.batas_retur &&
-      batch.batas_retur < batch.tanggal_kedaluwarsa
+      (!batch.batas_retur || ['lewat_batas', 'tidak_bisa_diretur'].includes(batch.status_retur))
     );
 
     return {

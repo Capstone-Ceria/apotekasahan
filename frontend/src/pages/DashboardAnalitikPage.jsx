@@ -52,7 +52,7 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
   const metrics = [
     {
       label: 'Nilai Persediaan Aktif',
-      description: 'Sisa stok aktif × harga acuan obat',
+      description: 'Sisa stok aktif × harga beli batch',
       value: rupiahAtauKosong(data?.nilai_persediaan_aktif),
       icon: Boxes,
       iconClass: 'bg-emerald-50 text-emerald-700',
@@ -74,8 +74,8 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
     {
       label: 'Omzet Penjualan Bulanan',
       description: data?.omzet_penjualan === null || data?.omzet_penjualan === undefined
-        ? 'Transaksi atau harga acuan belum tersedia'
-        : `Jumlah transaksi × harga acuan obat • ${periode}`,
+        ? 'Transaksi atau harga beli belum tersedia'
+        : `Penjualan umum & resep × harga beli batch • ${periode}`,
       value: rupiahAtauKosong(data?.omzet_penjualan),
       icon: TrendingUp,
       iconClass: 'bg-sky-50 text-sky-700',
@@ -204,7 +204,7 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
       )}
       {adaNilaiBelumTersedia && (
         <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
-          Sebagian nilai belum dapat dihitung. Pastikan harga acuan obat tersedia di tabel obat dan data transaksi bulan terpilih sudah tercatat.
+          Sebagian nilai belum dapat dihitung. Pastikan harga beli batch atau harga acuan obat tersedia dan data transaksi bulan terpilih sudah tercatat.
         </p>
       )}
 
@@ -386,7 +386,7 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
           <div>
             <h2 className="text-sm font-extrabold text-slate-900">Penjualan per Kategori</h2>
             <p className="mt-0.5 text-[11px] font-medium text-slate-500">
-              Jumlah transaksi × harga acuan obat (`harga_beli_ref`), dikelompokkan menurut kategori.
+              Penjualan umum & resep × harga beli batch, dikelompokkan menurut kategori.
             </p>
           </div>
           <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">

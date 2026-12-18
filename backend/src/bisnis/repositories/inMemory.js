@@ -245,11 +245,16 @@ function buatRepoMemori(awal = {}) {
         b.status_aktif === true ||
         (b.status_aktif === undefined && Number(b.jumlah_saat_ini) > 0 && !['sudah_diretur', 'dibuang'].includes(b.status_retur))
       );
+      // Sama dengan postgres.js: harga beli batch, fallback ke harga acuan obat.
+      const hargaBatch = (b) => {
+        const kandidat = [b?.harga_beli_satuan, db.obat.find((o) => String(o.id) === String(b?.obat_id))?.harga_beli_ref];
+        const harga = kandidat.find((h) => h !== null && h !== undefined && h !== '');
+        return harga === undefined || !Number.isFinite(Number(harga)) ? null : Number(harga);
+      };
       const nilaiStok = (list) => {
         const values = list.map((b) => {
-          const obat = db.obat.find((o) => String(o.id) === String(b.obat_id));
-          const harga = obat?.harga_beli_ref;
-          if (Number(b.jumlah_saat_ini || 0) > 0 && (harga === null || harga === undefined || !Number.isFinite(Number(harga)))) {
+          const harga = hargaBatch(b);
+          if (Number(b.jumlah_saat_ini || 0) > 0 && harga === null) {
             return null;
           }
           return Number(b.jumlah_saat_ini || 0) * Number(harga || 0);
@@ -268,18 +273,19 @@ function buatRepoMemori(awal = {}) {
       const kedaluwarsa = aktif.filter((b) =>
         Number(b.jumlah_saat_ini) > 0 &&
         bulanTerpilih(b.tanggal_kedaluwarsa || b.exp) &&
-        b.batas_retur &&
-        b.batas_retur < (b.tanggal_kedaluwarsa || b.exp)
+        !['sudah_diretur', 'dibuang'].includes(b.status_retur) &&
+        (!b.batas_retur || ['lewat_batas', 'tidak_bisa_diretur'].includes(b.status_retur))
       );
-      const transaksiBulanan = (db.transaksi_keluar || []).filter((t) => bulanTerpilih(t.tanggal));
+      const penjualanSaja = (db.transaksi_keluar || []).filter((t) => ['umum', 'resep'].includes(t.jenis || 'umum'));
+      const transaksiBulanan = penjualanSaja.filter((t) => bulanTerpilih(t.tanggal));
       const penjualanKategori = new Map();
       for (const transaksi of transaksiBulanan) {
         const batch = db.batch.find((b) => String(b.id) === String(transaksi.batch_id));
         const obat = batch && db.obat.find((o) => String(o.id) === String(batch.obat_id));
         const kategori = obat?.kategori || 'Tanpa Kategori';
         const penjualan = penjualanKategori.get(kategori) || { total_penjualan: 0 };
-        const harga = obat?.harga_beli_ref;
-        if (harga === null || harga === undefined || !Number.isFinite(Number(harga))) {
+        const harga = hargaBatch(batch);
+        if (harga === null) {
           penjualan.total_penjualan = null;
         } else if (penjualan.total_penjualan !== null) {
           penjualan.total_penjualan += Number(transaksi.jumlah) * Number(harga);
@@ -321,7 +327,7 @@ function buatRepoMemori(awal = {}) {
         const awalBulanRiwayat = `${tahunBulan}-${angkaBulan}-01`;
         const tanggalBulanBerikutnya = new Date(Date.UTC(tahunBulan, Number(angkaBulan), 1));
         const akhirBulanRiwayat = `${tanggalBulanBerikutnya.getUTCFullYear()}-${String(tanggalBulanBerikutnya.getUTCMonth() + 1).padStart(2, '0')}-01`;
-        const total_penjualan = (db.transaksi_keluar || [])
+        const total_penjualan = penjualanSaja
           .filter((transaksi) => {
             const tanggal = String(transaksi.tanggal || '').slice(0, 10);
             return tanggal >= awalBulanRiwayat && tanggal < akhirBulanRiwayat;

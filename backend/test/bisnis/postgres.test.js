@@ -42,30 +42,35 @@ test('perbaruiBatch hanya mengizinkan kolom yang dikenal dan menyinkronkan statu
   assert.deepEqual(pool.log[0].p, ['B00007', 0, 'sudah_diretur', false]);
 });
 
-test('analitik bulanan memakai harga acuan obat untuk nilai stok dan omzet serta membatasi risiko pada bulan ED', async () => {
+test('analitik bulanan memakai harga batch (fallback harga acuan), hanya penjualan umum/resep, dan membatasi risiko pada bulan ED', async () => {
   const pool = poolPalsu();
   await buatRepoPostgres(pool).ringkasanAnalitikBulanan({ bulan: '2026-11' });
   const { t, p } = pool.log[0];
   assert.deepEqual(p, ['2026-11-01']);
   assert.match(t, /b\.status_aktif IS TRUE/);
   assert.match(t, /b\.status_risiko = 'tinggi' OR b\.status_retur = 'lewat_batas'/);
-  assert.match(t, /SUM\(b\.sisa_akhir \* o\.harga_beli_ref\)/);
+  assert.match(t, /SUM\(b\.sisa_akhir \* COALESCE\(b\.harga, o\.harga_beli_ref\)\)/);
+  assert.doesNotMatch(t, /\* o\.harga_beli_ref\)/);
   assert.match(t, /b\.exp >= \$1::date[\s\S]*b\.exp < \(\$1::date \+ INTERVAL '1 month'\)/);
-  assert.match(t, /t\.tanggal >= \$1::date[\s\S]*t\.tanggal < \(\$1::date \+ INTERVAL '1 month'\)/);
-  assert.match(t, /SUM\(t\.jumlah \* o\.harga_beli_ref\)/);
-  assert.match(t, /BOOL_OR\(o\.harga_beli_ref IS NULL\)/);
-  assert.match(t, /b\.batas_retur < b\.exp/);
+  assert.match(t, /t\.jenis IN \('umum', 'resep'\)[\s\S]*t\.tanggal >= \$1::date[\s\S]*t\.tanggal < \(\$1::date \+ INTERVAL '1 month'\)/);
+  assert.match(t, /SUM\(t\.jumlah \* COALESCE\(b\.harga, o\.harga_beli_ref\)\)/);
+  assert.match(t, /BOOL_OR\(COALESCE\(b\.harga, o\.harga_beli_ref\) IS NULL\)/);
+  // Stok kedaluwarsa: hanya yang sudah tidak bisa diretur (filter lama `batas_retur < exp` selalu benar)
+  assert.doesNotMatch(t, /b\.batas_retur < b\.exp/);
+  assert.match(t, /b\.batas_retur IS NULL OR b\.status_retur IN \('lewat_batas', 'tidak_bisa_diretur'\)/);
 
   const kategoriQuery = pool.log[1];
   assert.deepEqual(kategoriQuery.p, ['2026-11-01']);
+  assert.match(kategoriQuery.t, /t\.jenis IN \('umum', 'resep'\)/);
   assert.match(kategoriQuery.t, /FROM transaksi_keluar t[\s\S]*GROUP BY COALESCE\(o\.kategori, 'Tanpa Kategori'\)/);
-  assert.match(kategoriQuery.t, /SUM\(t\.jumlah \* o\.harga_beli_ref\)/);
+  assert.match(kategoriQuery.t, /SUM\(t\.jumlah \* COALESCE\(b\.harga, o\.harga_beli_ref\)\)/);
   assert.match(kategoriQuery.t, /ORDER BY total_penjualan DESC NULLS LAST, kategori ASC/);
 
   const riwayatQuery = pool.log[2];
   assert.deepEqual(riwayatQuery.p, ['2026-11-01']);
   assert.match(riwayatQuery.t, /generate_series\([\s\S]*INTERVAL '11 months'[\s\S]*INTERVAL '1 month'/);
   assert.match(riwayatQuery.t, /SUM\(t\.jumlah\)/);
+  assert.match(riwayatQuery.t, /t\.jenis IN \('umum', 'resep'\)/);
   assert.match(riwayatQuery.t, /LEFT JOIN total_bulanan USING \(awal_bulan\)/);
   assert.match(riwayatQuery.t, /COALESCE\(total_bulanan\.total_penjualan, 0\)/);
 
