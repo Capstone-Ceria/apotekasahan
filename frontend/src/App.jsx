@@ -30,6 +30,7 @@ function MainApp() {
   const [preselectedBatch, setPreselectedBatch] = useState(null);
   const [focusedQuery, setFocusedQuery] = useState('');
   const [pengingatInitialTab, setPengingatInitialTab] = useState('retur');
+  const [laporanInitialOutgoingFilters, setLaporanInitialOutgoingFilters] = useState(null);
   const [logoUrl, setLogoUrl] = useState(() => {
     const saved = localStorage.getItem('simaaf_logo_url') || '';
     return saved.startsWith('/logo-') ? '' : saved;
@@ -126,6 +127,11 @@ function MainApp() {
     setActivePage(pageId);
   };
 
+  const handleNavigateToLaporan = (filters) => {
+    setLaporanInitialOutgoingFilters(filters);
+    handleNavigateMenu('laporan');
+  };
+
   const handleNavigateBack = () => {
     setFocusedQuery('');
     const allowedHistory = pageHistory.filter((p) => validPages.includes(p));
@@ -169,6 +175,7 @@ function MainApp() {
         <DashboardAnalitikPage
           tanggalAcuan={tanggalAcuan}
           onNavigateToPengingat={(tab) => handleNavigateMenu('pengingat', '', tab)}
+          onNavigateToLaporan={handleNavigateToLaporan}
         />
       )}
 
@@ -215,6 +222,8 @@ function MainApp() {
 
       {currentPage === 'laporan' && (
         <LaporanAuditPage
+          initialOutgoingFilters={laporanInitialOutgoingFilters}
+          onInitialOutgoingFiltersApplied={() => setLaporanInitialOutgoingFilters(null)}
           onNavigateToOpname={() => handleNavigateMenu('penyesuaian')}
         />
       )}

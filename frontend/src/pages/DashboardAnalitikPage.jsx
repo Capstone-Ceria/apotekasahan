@@ -13,6 +13,17 @@ function bulanDariTanggalAcuan(tanggalAcuan) {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(kandidat) ? kandidat : bulanLokalSekarang();
 }
 
+function filterLaporanUntukBulan(bulan, kategori) {
+  const [tahun, nomorBulan] = bulan.split('-').map(Number);
+  const hariTerakhir = new Date(Date.UTC(tahun, nomorBulan, 0)).getUTCDate();
+  const kategoriFilter = kategori === 'Tanpa Kategori' ? 'Umum' : kategori;
+  return {
+    dari: `${bulan}-01`,
+    sampai: `${bulan}-${String(hariTerakhir).padStart(2, '0')}`,
+    ...(kategoriFilter ? { kategori: kategoriFilter } : {}),
+  };
+}
+
 function jalurIrisanPie(item) {
   const sudutMulai = (item.mulai / 100) * Math.PI * 2 - Math.PI / 2;
   const sudutAkhir = (item.akhir / 100) * Math.PI * 2 - Math.PI / 2;
@@ -31,7 +42,11 @@ function jalurIrisanPie(item) {
   return `M 50 50 L ${titikMulai.x} ${titikMulai.y} A 50 50 0 ${rentang > 50 ? 1 : 0} 1 ${titikAkhir.x} ${titikAkhir.y} Z`;
 }
 
-export function DashboardAnalitikPage({ tanggalAcuan, onNavigateToPengingat }) {
+export function DashboardAnalitikPage({
+  tanggalAcuan,
+  onNavigateToPengingat,
+  onNavigateToLaporan,
+}) {
   const bulanDiubahManual = useRef(false);
   const [bulan, setBulan] = useState(() => bulanDariTanggalAcuan(tanggalAcuan));
   const [data, setData] = useState(null);
@@ -135,6 +150,7 @@ export function DashboardAnalitikPage({ tanggalAcuan, onNavigateToPengingat }) {
     const tanggal = new Date(`${item.bulan}-01T00:00:00`);
     const nilai = angkaPenjualan12Bulan[index];
     return {
+      bulanKey: item.bulan,
       bulan: new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(tanggal),
       label: new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(tanggal),
       nilai,
@@ -495,15 +511,41 @@ export function DashboardAnalitikPage({ tanggalAcuan, onNavigateToPengingat }) {
                       cy={titik.y}
                       r="32"
                       fill="transparent"
-                      className="cursor-pointer"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Buka riwayat barang keluar bulan ${titik.label}`}
+                      className="cursor-pointer focus-visible:stroke-slate-900"
+                      onClick={() => onNavigateToLaporan?.(filterLaporanUntukBulan(titik.bulanKey))}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          onNavigateToLaporan?.(filterLaporanUntukBulan(titik.bulanKey));
+                        }
+                      }}
                       onPointerEnter={perbaruiHoverTitik}
                       onPointerMove={perbaruiHoverTitik}
                       onPointerLeave={() => setTitikPenjualanHover(null)}
                     />
                     {titikPenjualanHover?.label === titik.label && (
-                      <circle cx={titik.x} cy={titik.y} r="7" fill="#fff" stroke="#047857" strokeWidth="2.5" />
+                      <circle
+                        cx={titik.x}
+                        cy={titik.y}
+                        r="7"
+                        fill="#fff"
+                        stroke="#047857"
+                        strokeWidth="2.5"
+                        pointerEvents="none"
+                      />
                     )}
-                    <circle cx={titik.x} cy={titik.y} r="4" fill="#fff" stroke="#059669" strokeWidth="2.5">
+                    <circle
+                      cx={titik.x}
+                      cy={titik.y}
+                      r="4"
+                      fill="#fff"
+                      stroke="#059669"
+                      strokeWidth="2.5"
+                      pointerEvents="none"
+                    >
                       <title>{`${titik.label}: ${new Intl.NumberFormat('id-ID').format(titik.nilai)} unit`}</title>
                     </circle>
                     <text x={titik.x} y="190" textAnchor="middle" fill="#64748b" fontSize="9">
@@ -560,20 +602,28 @@ export function DashboardAnalitikPage({ tanggalAcuan, onNavigateToPengingat }) {
               const lebarBatang = penjualanKategoriMaks > 0
                 ? (Math.max(0, nilai) / penjualanKategoriMaks) * 100
                 : 0;
+              const kategori = item.kategori || 'Tanpa Kategori';
               return (
                 <div key={item.kategori} role="listitem">
-                  <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
-                    <span className="font-semibold text-slate-700">{item.kategori || 'Tanpa Kategori'}</span>
-                    <span className="font-bold tabular-nums text-slate-900">
-                      {rupiahAtauKosong(item.total_penjualan)}
+                  <button
+                    type="button"
+                    aria-label={`Buka riwayat barang keluar kategori ${kategori} bulan ${periode}`}
+                    onClick={() => onNavigateToLaporan?.(filterLaporanUntukBulan(bulan, kategori))}
+                    className="w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  >
+                    <span className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
+                      <span className="font-semibold text-slate-700">{kategori}</span>
+                      <span className="font-bold tabular-nums text-slate-900">
+                        {rupiahAtauKosong(item.total_penjualan)}
+                      </span>
                     </span>
-                  </div>
-                  <div aria-hidden="true" className="h-3 overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-emerald-500 transition-[width]"
-                      style={{ width: `${lebarBatang}%` }}
-                    />
-                  </div>
+                    <span aria-hidden="true" className="block h-3 overflow-hidden rounded-full bg-slate-100">
+                      <span
+                        className="block h-full rounded-full bg-emerald-500 transition-[width]"
+                        style={{ width: `${lebarBatang}%` }}
+                      />
+                    </span>
+                  </button>
                 </div>
               );
             })}

@@ -158,7 +158,11 @@ function buildUnifiedAuditRecords(stockLogs, returnLogs, disposalLogs, batches) 
   return records.sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)));
 }
 
-export function LaporanAuditPage({ onNavigateToOpname }) {
+export function LaporanAuditPage({
+  onNavigateToOpname,
+  initialOutgoingFilters,
+  onInitialOutgoingFiltersApplied,
+}) {
   const [batches, setBatches] = useState([]);
   const [stockLogs, setStockLogs] = useState([]);
   const [returnLogs, setReturnLogs] = useState([]);
@@ -193,6 +197,19 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
   const [outgoingDateTo, setOutgoingDateTo] = useState('');
   const [outgoingSortBy, setOutgoingSortBy] = useState('tanggal');
   const [outgoingSortDir, setOutgoingSortDir] = useState('desc');
+
+  useEffect(() => {
+    if (!initialOutgoingFilters) return;
+    setActiveCategory('keluar');
+    setOutgoingSearch('');
+    setOutgoingSearchDebounced('');
+    setOutgoingKategoriList(initialOutgoingFilters.kategori ? [initialOutgoingFilters.kategori] : []);
+    setOutgoingJenisList([]);
+    setOutgoingDateFrom(initialOutgoingFilters.dari || '');
+    setOutgoingDateTo(initialOutgoingFilters.sampai || '');
+    setOutgoingPage(1);
+    onInitialOutgoingFiltersApplied?.();
+  }, [initialOutgoingFilters]);
 
   const toggleOutgoingKategori = (kat) => {
     setOutgoingKategoriList((prev) =>
