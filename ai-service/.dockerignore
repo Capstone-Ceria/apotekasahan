@@ -1,0 +1,9 @@
+.venv
+__pycache__
+*.pyc
+*.xlsx
+*.png
+train_model.py
+README.md
+.env
+.env.*
