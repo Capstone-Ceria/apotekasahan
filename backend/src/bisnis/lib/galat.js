@@ -14,6 +14,7 @@ class GalatBisnis extends Error {
 const galat = {
   validasi: (pesan, detail) => new GalatBisnis(400, 'ERR_VALIDASI', pesan, detail),
   tidakDitemukan: (pesan) => new GalatBisnis(404, 'ERR_TIDAK_DITEMUKAN', pesan),
+  dilarang: (pesan) => new GalatBisnis(403, 'AUTH_FORBIDDEN', pesan),
   logika: (kode, pesan, detail) => new GalatBisnis(422, kode, pesan, detail),
 };
 

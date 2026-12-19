@@ -14,6 +14,7 @@ import { LaporanAuditPage } from './pages/LaporanAuditPage';
 import { PengaturanPage } from './pages/PengaturanPage';
 import { KalenderTenggatPage } from './pages/KalenderTenggatPage';
 import { api } from './services/api';
+import { useCacheRefresh } from './hooks/useCacheRefresh';
 
 function MainApp() {
   const { user, loading, isAdmin } = useAuth();
@@ -28,8 +29,11 @@ function MainApp() {
   const [urgentReturCount, setUrgentReturCount] = useState(0);
   const [dataVersion, setDataVersion] = useState(0);
   const [refreshEpoch, setRefreshEpoch] = useState(0);
+  const [privacyEpoch, setPrivacyEpoch] = useState(0);
   const [preselectedBatch, setPreselectedBatch] = useState(null);
   const [focusedQuery, setFocusedQuery] = useState('');
+  const [pengingatInitialTab, setPengingatInitialTab] = useState('retur');
+  const [laporanInitialOutgoingFilters, setLaporanInitialOutgoingFilters] = useState(null);
   const [logoUrl, setLogoUrl] = useState(() => {
     const saved = localStorage.getItem('simaaf_logo_url') || '';
     return saved.startsWith('/logo-') ? '' : saved;
@@ -47,17 +51,31 @@ function MainApp() {
   // Muat data pengaturan & hitung badge pengingat mendesak
   const refreshBadgeAndSettings = async () => {
     try {
-      const [settings, pengingat] = await Promise.all([
+      const [settings, pengingat, prof] = await Promise.all([
         api.getSettings(),
-        api.getPengingat()
+        api.getPengingat(),
+        api.getProfile().catch(() => null),
       ]);
       setTanggalAcuan(settings.tanggal_acuan);
       setUrgentReturCount(pengingat.ringkasan.total_mendesak_retur);
+      if (prof?.logo_url && !prof.logo_url.startsWith('/logo-')) {
+        setLogoUrl((curr) => {
+          if (curr) return curr;
+          localStorage.setItem('simaaf_logo_url', prof.logo_url);
+          return prof.logo_url;
+        });
+      }
       setDataVersion((v) => v + 1);
     } catch (e) {
       console.error(e);
     }
   };
+
+  useEffect(() => {
+    const onPrivacyChanged = () => setPrivacyEpoch((v) => v + 1);
+    window.addEventListener('simaaf:privacy-changed', onPrivacyChanged);
+    return () => window.removeEventListener('simaaf:privacy-changed', onPrivacyChanged);
+  }, []);
 
   // Paksa sinkronisasi ulang dari Supabase (saat tombol hubungkan ulang ditekan)
   const handleReconnectSync = async () => {
@@ -80,6 +98,11 @@ function MainApp() {
     window.addEventListener('online', onBackOnline);
     return () => window.removeEventListener('online', onBackOnline);
   }, [user]);
+
+  // Badge pengingat & tanggal acuan ikut diperbarui saat cache-nya diperbarui di latar
+  useCacheRefresh(() => {
+    if (user) refreshBadgeAndSettings();
+  }, ['/pengingat', '/pengaturan']);
 
   useEffect(() => {
     if (user) {
@@ -134,17 +157,23 @@ function MainApp() {
     setActivePage('penyesuaian');
   };
 
-  const handleNavigateMenu = (pageId, query = '') => {
+  const handleNavigateMenu = (pageId, query = '', pengingatTab = 'retur') => {
     if (!isAdmin && pageId === 'dashboard') {
       pageId = 'inventori';
     }
     setFocusedQuery(typeof query === 'string' ? query : '');
+    if (pageId === 'pengingat') setPengingatInitialTab(pengingatTab);
     if (pageId === homePage) {
       setPageHistory([]);
     } else if (pageId !== currentPage) {
       setPageHistory((prev) => [...prev.slice(-19), currentPage]);
     }
     setActivePage(pageId);
+  };
+
+  const handleNavigateToLaporan = (filters) => {
+    setLaporanInitialOutgoingFilters(filters);
+    handleNavigateMenu('laporan');
   };
 
   const handleNavigateBack = () => {
@@ -187,9 +216,13 @@ function MainApp() {
       logoUrl={logoUrl}
       onReconnectSync={handleReconnectSync}
     >
-      <div key={`${currentPage}-${refreshEpoch}`}>
+      <div key={`${currentPage}-${refreshEpoch}`} data-privacy-epoch={privacyEpoch}>
       {currentPage === 'dashboard' && isAdmin && (
-        <DashboardAnalitikPage tanggalAcuan={tanggalAcuan} />
+        <DashboardAnalitikPage
+          tanggalAcuan={tanggalAcuan}
+          onNavigateToPengingat={(tab) => handleNavigateMenu('pengingat', '', tab)}
+          onNavigateToLaporan={handleNavigateToLaporan}
+        />
       )}
 
       {currentPage === 'faktur' && (
@@ -215,6 +248,7 @@ function MainApp() {
       {currentPage === 'pengingat' && (
         <PengingatReturPage
           initialSearch={focusedQuery}
+          initialTab={pengingatInitialTab}
           onClearInitialSearch={() => setFocusedQuery('')}
           onNavigateToPenyesuaian={handleSelectBatchForAdjustment}
           onDataChanged={refreshBadgeAndSettings}
@@ -234,6 +268,8 @@ function MainApp() {
 
       {currentPage === 'laporan' && (
         <LaporanAuditPage
+          initialOutgoingFilters={laporanInitialOutgoingFilters}
+          onInitialOutgoingFiltersApplied={() => setLaporanInitialOutgoingFilters(null)}
           onNavigateToOpname={() => handleNavigateMenu('penyesuaian')}
         />
       )}

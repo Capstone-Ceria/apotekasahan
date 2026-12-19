@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Boxes, CalendarDays, PackageX, RefreshCw, TrendingUp } from 'lucide-react';
 import { api, USE_MOCK } from '../services/api';
 import { formatRupiah } from '../utils/formatters';
+import { useCacheRefresh } from '../hooks/useCacheRefresh';
 
 function bulanLokalSekarang() {
   const sekarang = new Date();
@@ -13,13 +14,49 @@ function bulanDariTanggalAcuan(tanggalAcuan) {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(kandidat) ? kandidat : bulanLokalSekarang();
 }
 
-export function DashboardAnalitikPage({ tanggalAcuan }) {
+function filterLaporanUntukBulan(bulan, kategori) {
+  const [tahun, nomorBulan] = bulan.split('-').map(Number);
+  const hariTerakhir = new Date(Date.UTC(tahun, nomorBulan, 0)).getUTCDate();
+  const kategoriFilter = kategori === 'Tanpa Kategori' ? 'Umum' : kategori;
+  return {
+    dari: `${bulan}-01`,
+    sampai: `${bulan}-${String(hariTerakhir).padStart(2, '0')}`,
+    ...(kategoriFilter ? { kategori: kategoriFilter } : {}),
+  };
+}
+
+function jalurIrisanPie(item) {
+  const sudutMulai = (item.mulai / 100) * Math.PI * 2 - Math.PI / 2;
+  const sudutAkhir = (item.akhir / 100) * Math.PI * 2 - Math.PI / 2;
+  const titikMulai = {
+    x: 50 + 50 * Math.cos(sudutMulai),
+    y: 50 + 50 * Math.sin(sudutMulai),
+  };
+  const titikAkhir = {
+    x: 50 + 50 * Math.cos(sudutAkhir),
+    y: 50 + 50 * Math.sin(sudutAkhir),
+  };
+  const rentang = item.akhir - item.mulai;
+  if (rentang >= 100) {
+    return 'M 50 0 A 50 50 0 1 1 50 100 A 50 50 0 1 1 50 0 Z';
+  }
+  return `M 50 50 L ${titikMulai.x} ${titikMulai.y} A 50 50 0 ${rentang > 50 ? 1 : 0} 1 ${titikAkhir.x} ${titikAkhir.y} Z`;
+}
+
+export function DashboardAnalitikPage({
+  tanggalAcuan,
+  onNavigateToPengingat,
+  onNavigateToLaporan,
+}) {
   const bulanDiubahManual = useRef(false);
   const [bulan, setBulan] = useState(() => bulanDariTanggalAcuan(tanggalAcuan));
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [statusRisikoHover, setStatusRisikoHover] = useState(null);
+  const [posisiTooltip, setPosisiTooltip] = useState(null);
+  const [titikPenjualanHover, setTitikPenjualanHover] = useState(null);
 
   useEffect(() => {
     if (bulanDiubahManual.current) return;
@@ -27,12 +64,15 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
     setBulan((saatIni) => (saatIni === bulanAcuan ? saatIni : bulanAcuan));
   }, [tanggalAcuan]);
 
-  const muatAnalitik = async (manual = false) => {
+  // mode: 'awal' (spinner penuh), 'manual' (tombol refresh), 'senyap' (pembaruan cache latar)
+  const muatAnalitik = async (mode = 'awal') => {
+    const manual = mode === true || mode === 'manual';
+    const senyap = mode === 'senyap';
     if (manual) setRefreshing(true);
-    else setLoading(true);
-    setError('');
+    else if (!senyap) setLoading(true);
+    if (!senyap) setError('');
     try {
-      setData(await api.getDashboardAnalytics(bulan));
+      setData(await api.getDashboardAnalytics(bulan, { forceRefresh: manual }));
     } catch (e) {
       console.error('Gagal memuat analitik dashboard:', e);
       setError(e.message || 'Gagal memuat data analitik.');
@@ -46,13 +86,15 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
     muatAnalitik();
   }, [bulan]);
 
+  useCacheRefresh(() => muatAnalitik('senyap'), ['/dashboard/analitik']);
+
   const periode = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' })
     .format(new Date(`${bulan}-01T00:00:00`));
   const rupiahAtauKosong = (nilai) => nilai === null || nilai === undefined ? '—' : formatRupiah(nilai);
   const metrics = [
     {
       label: 'Nilai Persediaan Aktif',
-      description: 'Sisa stok aktif × harga acuan obat',
+      description: 'Sisa stok aktif × harga beli batch',
       value: rupiahAtauKosong(data?.nilai_persediaan_aktif),
       icon: Boxes,
       iconClass: 'bg-emerald-50 text-emerald-700',
@@ -74,8 +116,8 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
     {
       label: 'Omzet Penjualan Bulanan',
       description: data?.omzet_penjualan === null || data?.omzet_penjualan === undefined
-        ? 'Transaksi atau harga acuan belum tersedia'
-        : `Jumlah transaksi × harga acuan obat • ${periode}`,
+        ? 'Transaksi atau harga beli belum tersedia'
+        : `Penjualan umum & resep × harga beli batch • ${periode}`,
       value: rupiahAtauKosong(data?.omzet_penjualan),
       icon: TrendingUp,
       iconClass: 'bg-sky-50 text-sky-700',
@@ -90,6 +132,13 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
   const penjualanKategori = Array.isArray(data?.penjualan_per_kategori)
     ? data.penjualan_per_kategori
     : [];
+  const penjualanKategoriTerurut = [...penjualanKategori].sort(
+    (a, b) => (Number(b.total_penjualan) || 0) - (Number(a.total_penjualan) || 0),
+  );
+  const penjualanKategoriMaks = Math.max(
+    0,
+    ...penjualanKategoriTerurut.map((item) => Number(item.total_penjualan) || 0),
+  );
   const penjualan12Bulan = Array.isArray(data?.penjualan_12_bulan)
     ? data.penjualan_12_bulan
     : [];
@@ -107,6 +156,7 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
     const tanggal = new Date(`${item.bulan}-01T00:00:00`);
     const nilai = angkaPenjualan12Bulan[index];
     return {
+      bulanKey: item.bulan,
       bulan: new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(tanggal),
       label: new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(tanggal),
       nilai,
@@ -155,6 +205,17 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
       return irisan;
     })
     .filter((item) => item.jumlah > 0);
+  const irisanRisikoAktif = irisanStatusRisiko.find(
+    (item) => item.status_risiko === statusRisikoHover,
+  );
+  const bukaPengingatUntukRisiko = (status) => {
+    const tab = status === 'tinggi'
+      ? 'lewat_batas'
+      : status === 'sedang'
+        ? 'kedaluwarsa'
+        : 'retur';
+    onNavigateToPengingat?.(tab);
+  };
 
   return (
     <div className="space-y-3">
@@ -204,7 +265,7 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
       )}
       {adaNilaiBelumTersedia && (
         <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
-          Sebagian nilai belum dapat dihitung. Pastikan harga acuan obat tersedia di tabel obat dan data transaksi bulan terpilih sudah tercatat.
+          Sebagian nilai belum dapat dihitung. Pastikan harga beli batch atau harga acuan obat tersedia dan data transaksi bulan terpilih sudah tercatat.
         </p>
       )}
 
@@ -273,42 +334,117 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
               </p>
             ) : (
               <div
-                role="img"
-                aria-label={`Diagram pie status risiko dari ${new Intl.NumberFormat('id-ID').format(totalBatchStatusRisiko)} batch`}
+                role="group"
+                aria-label={`Diagram pie status risiko dari ${new Intl.NumberFormat('id-ID').format(totalBatchStatusRisiko)} batch. Arahkan kursor ke irisan untuk melihat persentase.`}
                 className="relative h-40 w-40 shrink-0 rounded-full"
                 style={{
                   background: `conic-gradient(${irisanStatusRisiko.map((item) => (
                     `${warnaStatusRisiko[item.status_risiko] || '#64748b'} ${item.mulai}% ${item.akhir}%`
                   )).join(', ')})`,
                 }}
-              >
-                {irisanStatusRisiko.map((item) => {
-                  const sudutTengah = ((item.mulai + item.akhir) / 2) * 3.6 - 90;
-                  const posisiLabel = (50 + 31 * Math.cos((sudutTengah * Math.PI) / 180));
-                  const posisiAtas = (50 + 31 * Math.sin((sudutTengah * Math.PI) / 180));
-                  return (
-                    <span
-                      key={item.status_risiko}
-                      aria-hidden="true"
-                      className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap text-[9px] font-black tabular-nums text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
-                      style={{ left: `${posisiLabel}%`, top: `${posisiAtas}%` }}
-                    >
-                      {new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(item.persentase)}%
-                    </span>
+                onPointerMove={(event) => {
+                  const batas = event.currentTarget.getBoundingClientRect();
+                  const x = event.clientX - batas.left;
+                  const y = event.clientY - batas.top;
+                  const xTengah = x - batas.width / 2;
+                  const yTengah = y - batas.height / 2;
+                  const sudut = (Math.atan2(yTengah, xTengah) * 180 / Math.PI + 450) % 360;
+                  const posisi = sudut / 3.6;
+                  const irisan = irisanStatusRisiko.find(
+                    (item) => posisi >= item.mulai && posisi < item.akhir,
                   );
-                })}
+                  setStatusRisikoHover(irisan?.status_risiko || null);
+                  setPosisiTooltip({ x, y });
+                }}
+                onPointerLeave={() => {
+                  setStatusRisikoHover(null);
+                  setPosisiTooltip(null);
+                }}
+              >
+                <svg
+                  className="absolute inset-0 h-full w-full"
+                  viewBox="0 0 100 100"
+                >
+                  {irisanStatusRisiko.map((item) => (
+                    <path
+                      key={item.status_risiko}
+                      d={jalurIrisanPie(item)}
+                      fill="transparent"
+                      stroke="#fff"
+                      strokeLinejoin="round"
+                      strokeWidth={statusRisikoHover === item.status_risiko ? '2.5' : '1.25'}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${labelStatusRisiko(item.status_risiko)}, ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(item.persentase)} persen. Buka Retur & Kedaluwarsa.`}
+                      className="cursor-pointer focus-visible:stroke-slate-900"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        bukaPengingatUntukRisiko(item.status_risiko);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          bukaPengingatUntukRisiko(item.status_risiko);
+                        }
+                      }}
+                    />
+                  ))}
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="49.25"
+                    fill="none"
+                    stroke="#64748b"
+                    strokeWidth="1.5"
+                    pointerEvents="none"
+                  />
+                </svg>
+                {statusRisikoHover && posisiTooltip && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute whitespace-nowrap rounded-lg bg-slate-900/90 px-2 py-1 text-[10px] font-bold tabular-nums text-white shadow"
+                    style={{ left: `${posisiTooltip.x + 10}px`, top: `${posisiTooltip.y + 10}px` }}
+                  >
+                    {new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(
+                      irisanRisikoAktif?.persentase || 0,
+                    )}%
+                  </span>
+                )}
               </div>
             )}
             <ul className="w-full max-w-sm space-y-3">
               {irisanStatusRisiko.map((item) => (
-                <li key={item.status_risiko} className="flex items-center justify-between gap-3 text-xs">
+                <li
+                  key={item.status_risiko}
+                  className="flex items-center justify-between gap-3 text-xs"
+                  onPointerEnter={() => {
+                    setStatusRisikoHover(item.status_risiko);
+                    setPosisiTooltip(null);
+                  }}
+                  onPointerLeave={() => setStatusRisikoHover(null)}
+                >
                   <span className="flex min-w-0 items-center gap-2 font-semibold text-slate-700">
                     <span
                       aria-hidden="true"
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: warnaStatusRisiko[item.status_risiko] || '#64748b' }}
                     />
-                    <span>{labelStatusRisiko(item.status_risiko)}</span>
+                    <button
+                      type="button"
+                      onClick={() => bukaPengingatUntukRisiko(item.status_risiko)}
+                      className={`rounded border px-1.5 py-0.5 transition-colors ${
+                        statusRisikoHover === item.status_risiko
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                          : 'border-transparent'
+                      }`}
+                    >
+                      {labelStatusRisiko(item.status_risiko)}
+                      {statusRisikoHover === item.status_risiko && (
+                        <span className="ml-1 tabular-nums">
+                          {new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(item.persentase)}%
+                        </span>
+                      )}
+                    </button>
                   </span>
                   <span className="shrink-0 text-right font-bold tabular-nums text-slate-900">
                     {new Intl.NumberFormat('id-ID').format(item.jumlah)} batch
@@ -344,12 +480,12 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
             Belum ada histori penjualan.
           </p>
         ) : (
-          <div className="mt-3 w-full">
+          <div className="relative mt-3 w-full">
             <svg
               viewBox="0 0 520 210"
               role="img"
               aria-label={`Diagram garis jumlah unit terjual selama 12 bulan hingga ${periode}`}
-              className="h-auto w-full overflow-visible"
+              className="block h-auto w-full overflow-visible"
             >
               {[0, 1, 2, 3, 4].map((tick) => {
                 const y = 26 + (tick * 34);
@@ -365,28 +501,89 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
               })}
               <path d={areaPenjualan} fill="#10b981" fillOpacity="0.1" />
               <path d={jalurPenjualan} fill="none" stroke="#059669" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" />
-              {titikPenjualan.map((titik) => (
-                <g key={titik.label}>
-                  <circle cx={titik.x} cy={titik.y} r="4" fill="#fff" stroke="#059669" strokeWidth="2.5">
-                    <title>{`${titik.label}: ${new Intl.NumberFormat('id-ID').format(titik.nilai)} unit`}</title>
-                  </circle>
-                  <text x={titik.x} y="190" textAnchor="middle" fill="#64748b" fontSize="9">
-                    {titik.bulan}
-                  </text>
-                </g>
-              ))}
+              {titikPenjualan.map((titik) => {
+                const perbaruiHoverTitik = (event) => {
+                  const batas = event.currentTarget.ownerSVGElement.getBoundingClientRect();
+                  setTitikPenjualanHover({
+                    ...titik,
+                    x: event.clientX - batas.left,
+                    y: event.clientY - batas.top,
+                  });
+                };
+                return (
+                  <g key={titik.label}>
+                    <circle
+                      cx={titik.x}
+                      cy={titik.y}
+                      r="32"
+                      fill="transparent"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Buka riwayat barang keluar bulan ${titik.label}`}
+                      className="cursor-pointer focus-visible:stroke-slate-900"
+                      onClick={() => onNavigateToLaporan?.(filterLaporanUntukBulan(titik.bulanKey))}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          onNavigateToLaporan?.(filterLaporanUntukBulan(titik.bulanKey));
+                        }
+                      }}
+                      onPointerEnter={perbaruiHoverTitik}
+                      onPointerMove={perbaruiHoverTitik}
+                      onPointerLeave={() => setTitikPenjualanHover(null)}
+                    />
+                    {titikPenjualanHover?.label === titik.label && (
+                      <circle
+                        cx={titik.x}
+                        cy={titik.y}
+                        r="7"
+                        fill="#fff"
+                        stroke="#047857"
+                        strokeWidth="2.5"
+                        pointerEvents="none"
+                      />
+                    )}
+                    <circle
+                      cx={titik.x}
+                      cy={titik.y}
+                      r="4"
+                      fill="#fff"
+                      stroke="#059669"
+                      strokeWidth="2.5"
+                      pointerEvents="none"
+                    >
+                      <title>{`${titik.label}: ${new Intl.NumberFormat('id-ID').format(titik.nilai)} unit`}</title>
+                    </circle>
+                    <text x={titik.x} y="190" textAnchor="middle" fill="#64748b" fontSize="9">
+                      {titik.bulan}
+                    </text>
+                  </g>
+                );
+              })}
             </svg>
+            {titikPenjualanHover && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute whitespace-nowrap rounded-lg bg-slate-900/90 px-2 py-1 text-[10px] font-bold text-white shadow"
+                style={{
+                  left: `${titikPenjualanHover.x + 10}px`,
+                  top: `${titikPenjualanHover.y + 10}px`,
+                }}
+              >
+                {titikPenjualanHover.label}: {new Intl.NumberFormat('id-ID').format(titikPenjualanHover.nilai)} unit
+              </span>
+            )}
           </div>
         )}
       </section>
       </div>
 
-      <section aria-label="Matriks penjualan per kategori" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <section aria-label="Diagram batang horizontal penjualan per kategori" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 className="text-sm font-extrabold text-slate-900">Penjualan per Kategori</h2>
             <p className="mt-0.5 text-[11px] font-medium text-slate-500">
-              Jumlah transaksi × harga acuan obat (`harga_beli_ref`), dikelompokkan menurut kategori.
+              Penjualan umum & resep × harga beli batch, dikelompokkan menurut kategori.
             </p>
           </div>
           <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
@@ -405,37 +602,43 @@ export function DashboardAnalitikPage({ tanggalAcuan }) {
             Belum ada transaksi keluar pada bulan {periode}.
           </p>
         ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-left text-slate-500">
-                  <th scope="col" className="px-3 py-2 font-bold">Kategori</th>
-                  <th scope="col" className="px-3 py-2 text-right font-bold">Total Penjualan</th>
-                </tr>
-              </thead>
-              <tbody>
-                {penjualanKategori.map((item) => (
-                  <tr key={item.kategori} className="border-b border-slate-100 last:border-0">
-                    <th scope="row" className="px-3 py-2.5 text-left font-semibold text-slate-700">
-                      {item.kategori || 'Tanpa Kategori'}
-                    </th>
-                    <td className="px-3 py-2.5 text-right font-bold tabular-nums text-slate-900">
-                      {rupiahAtauKosong(item.total_penjualan)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t-2 border-emerald-100 bg-emerald-50/70">
-                  <th scope="row" className="px-3 py-2.5 text-left font-extrabold text-emerald-900">
-                    Total Penjualan Bulanan
-                  </th>
-                  <td className="px-3 py-2.5 text-right font-black tabular-nums text-emerald-900">
-                    {rupiahAtauKosong(data?.omzet_penjualan)}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+          <div className="mt-4 space-y-4" role="list">
+            {penjualanKategoriTerurut.map((item) => {
+              const nilai = Number(item.total_penjualan) || 0;
+              const lebarBatang = penjualanKategoriMaks > 0
+                ? (Math.max(0, nilai) / penjualanKategoriMaks) * 100
+                : 0;
+              const kategori = item.kategori || 'Tanpa Kategori';
+              return (
+                <div key={item.kategori} role="listitem">
+                  <button
+                    type="button"
+                    aria-label={`Buka riwayat barang keluar kategori ${kategori} bulan ${periode}`}
+                    onClick={() => onNavigateToLaporan?.(filterLaporanUntukBulan(bulan, kategori))}
+                    className="w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  >
+                    <span className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
+                      <span className="font-semibold text-slate-700">{kategori}</span>
+                      <span className="font-bold tabular-nums text-slate-900">
+                        {rupiahAtauKosong(item.total_penjualan)}
+                      </span>
+                    </span>
+                    <span aria-hidden="true" className="block h-3 overflow-hidden rounded-full bg-slate-100">
+                      <span
+                        className="block h-full rounded-full bg-emerald-500 transition-[width]"
+                        style={{ width: `${lebarBatang}%` }}
+                      />
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+            <div className="flex items-center justify-between gap-3 border-t-2 border-emerald-100 bg-emerald-50/70 px-3 py-2.5 text-xs">
+              <span className="font-extrabold text-emerald-900">Total Penjualan Bulanan</span>
+              <span className="font-black tabular-nums text-emerald-900">
+                {rupiahAtauKosong(data?.omzet_penjualan)}
+              </span>
+            </div>
           </div>
         )}
       </section>

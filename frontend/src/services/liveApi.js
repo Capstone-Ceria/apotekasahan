@@ -12,6 +12,9 @@ import {
 } from './httpClient';
 import { SAMPLE_FAKTUR_EXTRACTION, INITIAL_SETTINGS } from './mockData';
 
+// Harus <= batas `limit` queryBatch di backend (bisnis/http/skema.js)
+const BATCH_FETCH_LIMIT = 5000;
+
 function formatTanggalLog(val) {
   if (!val) return '-';
   const s = String(val);
@@ -41,6 +44,7 @@ function mapCalendarNoteFromApi(c) {
     category: c.kategori || c.category || 'merah',
     done: Boolean(c.selesai ?? c.done),
     petugas: c.petugas || 'Petugas Apotek',
+    userId: c.user_id ?? null,
     createdAt: c.created_at || c.createdAt || new Date().toISOString(),
     updatedAt: c.updated_at || c.updatedAt || null,
   };
@@ -109,6 +113,7 @@ function mapPengingatItem(i) {
     skor_risiko: i.skor_risiko === null || i.skor_risiko === undefined ? null : Number(i.skor_risiko),
     status_risiko: i.status_risiko_tampil || i.status_risiko || 'belum_tersedia',
     urgensi: i.urgensi || 'normal',
+    prioritas_jual: Boolean(i.prioritas_jual),
     aksi_disarankan: i.aksi_disarankan || null,
     pesan_peringatan: i.pesan_peringatan || null,
   };
@@ -221,8 +226,8 @@ export function buatLiveApi({
       await clearLocalApiCache();
       await Promise.all([
         apiRequest('/pengaturan', { forceRefresh: true }),
-        apiRequest('/pengingat', { query: { tampilan: 'per_batch' }, forceRefresh: true }),
-        apiRequest('/batches', { query: { limit: 1000, hanya_aktif: true }, forceRefresh: true }),
+        apiRequest('/pengingat', { query: { tipe: 'semua' }, forceRefresh: true }),
+        this.getBatches({ forceRefresh: true }),
         apiRequest('/distributor', { forceRefresh: true }),
         apiRequest('/obat', { forceRefresh: true }),
       ]);
@@ -234,7 +239,9 @@ export function buatLiveApi({
       const res = await apiRequest('/obat');
       return (res.data || []).map((o) => ({
         id: o.id,
+        kode: o.kode_obat,
         kode_obat: o.kode_obat,
+        nama: o.nama_obat,
         nama_obat: o.nama_obat,
         kategori: o.kategori,
         satuan: o.satuan,
@@ -262,8 +269,10 @@ export function buatLiveApi({
       return { sukses: true, data: res.data };
     },
 
-    async getDistributors() {
-      const res = await apiRequest('/distributor');
+    async getDistributors(opts = {}) {
+      const res = await apiRequest('/distributor', {
+        forceRefresh: Boolean(opts?.forceRefresh),
+      });
       return (res.data || []).map((d) => ({
         id: d.id,
         kode: d.kode || d.id,
@@ -292,32 +301,66 @@ export function buatLiveApi({
           keterangan_retur: newPbf.keterangan || '',
         },
       });
-      const updated = await this.getDistributors();
+      const updated = await this.getDistributors({ forceRefresh: true });
       return { sukses: true, data: updated };
     },
 
     async deleteDistributor(id) {
       await apiRequest(`/distributor/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      const updated = await this.getDistributors();
+      const updated = await this.getDistributors({ forceRefresh: true });
       return { sukses: true, data: updated };
     },
 
     // ---- Inventori batch ----
     async getBatches(filters = {}) {
-      const query = {
-        limit: 500,
-        page: 1,
+      // Satu request untuk semua batch. Dulu diambil per 500 dan tiap halaman di-cache
+      // terpisah, sehingga halaman bisa berasal dari waktu berbeda (batch dobel/hilang)
+      // dan tiap halaman membuat backend membaca seluruh tabel batch.
+      const baseQuery = {
+        limit: BATCH_FETCH_LIMIT,
         hanya_aktif: filters.hanya_aktif === false ? 'false' : 'true',
       };
-      if (filters.search) query.search = filters.search;
-      if (filters.distributor_id) query.distributor_id = filters.distributor_id;
-      if (filters.status_risiko && filters.status_risiko !== 'semua') query.status_risiko = filters.status_risiko;
-      if (filters.status_retur && filters.status_retur !== 'semua') query.status_retur = filters.status_retur;
+      if (filters.search) baseQuery.search = filters.search;
+      if (filters.distributor_id) baseQuery.distributor_id = filters.distributor_id;
+      if (filters.status_risiko && filters.status_risiko !== 'semua') baseQuery.status_risiko = filters.status_risiko;
+      if (filters.status_retur && filters.status_retur !== 'semua') baseQuery.status_retur = filters.status_retur;
 
-      const res = await apiRequest('/batches', { query });
+      const forceRefresh = Boolean(filters.forceRefresh);
+      const res = await apiRequest('/batches', {
+        query: { ...baseQuery, page: 1 },
+        forceRefresh,
+      });
+
+      let allRows = Array.isArray(res.data) ? [...res.data] : [];
+      const totalHalaman = Number(res.meta?.total_halaman || 1);
+      if (totalHalaman > 1) {
+        // Jaga-jaga bila batch > BATCH_FETCH_LIMIT: ambil halaman berikutnya tanpa cache
+        // lokal agar tidak tercampur halaman lama, lalu buang id ganda.
+        const extraReqs = [];
+        for (let p = 2; p <= totalHalaman; p += 1) {
+          extraReqs.push(
+            apiRequest('/batches', {
+              query: { ...baseQuery, page: p },
+              cache: false,
+            })
+          );
+        }
+        const extraResponses = await Promise.all(extraReqs);
+        const seen = new Set(allRows.map((row) => String(row.id)));
+        for (const extra of extraResponses) {
+          if (!Array.isArray(extra?.data)) continue;
+          for (const row of extra.data) {
+            const key = String(row.id);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            allRows.push(row);
+          }
+        }
+      }
+
       return {
         sukses: true,
-        data: (res.data || []).map(mapBatchFromApi),
+        data: allRows.map(mapBatchFromApi),
         tanggal_acuan: res.meta?.tanggal_acuan || INITIAL_SETTINGS.tanggal_acuan,
         meta: res.meta,
       };
@@ -338,7 +381,11 @@ export function buatLiveApi({
           tanggal_masuk: item.tanggal_masuk,
           tanggal_kedaluwarsa: item.tanggal_kedaluwarsa,
           jumlah: Number(item.jumlah),
-          harga_beli_satuan: Number(item.harga_beli_satuan),
+          // Harga kosong dikirim null supaya ditolak backend, bukan diam-diam jadi Rp0
+          harga_beli_satuan:
+            item.harga_beli_satuan === null || item.harga_beli_satuan === undefined || String(item.harga_beli_satuan).trim() === ''
+              ? null
+              : Number(item.harga_beli_satuan),
           keterangan: item.keterangan || 'Input via formulir faktur',
         })),
       };
@@ -355,11 +402,33 @@ export function buatLiveApi({
     // `file == null` hanya untuk tombol Contoh (demo eksplisit) tanpa memanggil AI.
     async ekstrakFakturFoto(file) {
       if (!file) {
+        const [distList, obatList] = await Promise.all([
+          this.getDistributors().catch(() => []),
+          this.getObatList().catch(() => []),
+        ]);
         await new Promise((r) => setTimeout(r, 300));
+        const dist = distList[0] || null;
+        const sampleItems = SAMPLE_FAKTUR_EXTRACTION.items.map((it, idx) => {
+          const refObat = obatList[idx] || null;
+          if (!refObat) return { ...it, obat_id: '' };
+          return {
+            ...it,
+            obat_id: refObat.id,
+            nama_obat: refObat.nama_obat,
+            satuan: refObat.satuan || it.satuan,
+            harga_beli_satuan:
+              refObat.harga_beli_ref > 0 ? refObat.harga_beli_ref : it.harga_beli_satuan,
+          };
+        });
         return {
           sukses: true,
           metode: 'Contoh (Demo)',
-          data: SAMPLE_FAKTUR_EXTRACTION,
+          data: {
+            ...SAMPLE_FAKTUR_EXTRACTION,
+            distributor_id: dist ? dist.id : 'D01',
+            nama_distributor: dist ? dist.nama : SAMPLE_FAKTUR_EXTRACTION.nama_distributor,
+            items: sampleItems,
+          },
           pesan: 'Data contoh dimuat tanpa memanggil layanan OCR.',
         };
       }
@@ -532,6 +601,76 @@ export function buatLiveApi({
       };
     },
 
+    // ---- Riwayat barang keluar (transaksi_keluar, baca-saja, data simulasi historis) ----
+    async getTransaksiKeluar({ batch_id, search, kategori, jenis, dari, sampai, sort_by = 'tanggal', sort_dir = 'desc', page = 1, limit = 50 } = {}) {
+      const serializeMulti = (v) => {
+        if (Array.isArray(v)) {
+          const clean = v.map((x) => String(x || '').trim()).filter((x) => x && x !== 'semua');
+          return clean.length > 0 ? clean.join(',') : undefined;
+        }
+        return v && v !== 'semua' ? String(v) : undefined;
+      };
+      const res = await apiRequest('/transaksi-keluar', {
+        query: {
+          batch_id: batch_id || undefined,
+          search: search || undefined,
+          kategori: serializeMulti(kategori),
+          jenis: serializeMulti(jenis),
+          dari: dari || undefined,
+          sampai: sampai || undefined,
+          sort_by: sort_by || undefined,
+          sort_dir: sort_dir || undefined,
+          page,
+          limit,
+        },
+      });
+      return {
+        data: res.data || [],
+        sumber_data: res.sumber_data || 'simulasi_historis',
+        ringkasan: res.ringkasan || {
+          total_transaksi: 0,
+          total_unit: 0,
+          per_jenis: { umum: 0, resep: 0, retur: 0, kedaluwarsa: 0 },
+          periode: { dari: null, sampai: null },
+          daftar_kategori: [],
+        },
+        meta: res.meta || { total: 0, page: 1, limit, total_pages: 1 },
+      };
+    },
+
+    async getBatchTransaksiKeluar(batchId, { kategori, jenis, sort_by = 'tanggal', sort_dir = 'desc', page = 1, limit = 25 } = {}) {
+      const serializeMulti = (v) => {
+        if (Array.isArray(v)) {
+          const clean = v.map((x) => String(x || '').trim()).filter((x) => x && x !== 'semua');
+          return clean.length > 0 ? clean.join(',') : undefined;
+        }
+        return v && v !== 'semua' ? String(v) : undefined;
+      };
+      const res = await apiRequest(`/batches/${encodeURIComponent(String(batchId))}/transaksi-keluar`, {
+        query: {
+          kategori: serializeMulti(kategori),
+          jenis: serializeMulti(jenis),
+          sort_by: sort_by || undefined,
+          sort_dir: sort_dir || undefined,
+          page,
+          limit,
+        },
+      });
+      return {
+        data: res.data || [],
+        sumber_data: res.sumber_data || 'simulasi_historis',
+        batch: res.batch || null,
+        rekonsiliasi: res.rekonsiliasi || null,
+        ringkasan: res.ringkasan || {
+          total_transaksi: 0,
+          total_unit: 0,
+          per_jenis: { umum: 0, resep: 0, retur: 0, kedaluwarsa: 0 },
+          periode: { dari: null, sampai: null },
+        },
+        meta: res.meta || { total: 0, page: 1, limit, total_pages: 1 },
+      };
+    },
+
     async getRiwayatPenyesuaian() {
       const res = await apiRequest('/penyesuaian-stok', { query: { limit: 200 } });
       return (res.data || []).map((log) => ({
@@ -543,8 +682,11 @@ export function buatLiveApi({
     },
 
     // ---- Dashboard analitik bulanan ----
-    async getDashboardAnalytics(bulan) {
-      const res = await apiRequest('/dashboard/analitik', { query: { bulan } });
+    async getDashboardAnalytics(bulan, opts = {}) {
+      const res = await apiRequest('/dashboard/analitik', {
+        query: { bulan },
+        forceRefresh: Boolean(opts?.forceRefresh),
+      });
       return res.data;
     },
 
@@ -611,6 +753,7 @@ export function buatLiveApi({
           ...(keterangan !== null ? { keterangan } : {}),
         },
       });
+      await this.getDistributors({ forceRefresh: true }).catch(() => null);
       return { sukses: true, data: res.data, pesan: res.pesan };
     },
 

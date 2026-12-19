@@ -1,8 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
 import { formatRupiah } from '../utils/formatters';
+import { useCacheRefresh } from '../hooks/useCacheRefresh';
 import { exportToExcelCsv } from '../utils/fileTools';
+import {
+  exportToPdf,
+  exportToExcelWorkbook,
+  exportToWordDocx,
+  exportToJsonFile,
+  printTableDocument,
+} from '../utils/exportDocuments';
 import { ExportButtonsBar } from '../components/common/ExportButtonsBar';
+import { TransaksiKeluarTable } from '../components/common/TransaksiKeluarTable';
+import { MultiSelectDropdown } from '../components/common/MultiSelectDropdown';
 import {
   FileBarChart2,
   Search,
@@ -11,7 +21,18 @@ import {
   RotateCcw,
   ClipboardCheck,
   Building2,
+  History,
+  Loader2,
+  Check,
+  X,
 } from 'lucide-react';
+
+const OUTGOING_JENIS_META = {
+  umum: { label: 'Penjualan Umum', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  resep: { label: 'Resep Dokter', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
+  retur: { label: 'Retur PBF', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200' },
+  kedaluwarsa: { label: 'Kedaluwarsa', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' },
+};
 
 const CATEGORY_META = {
   opname: {
@@ -123,7 +144,7 @@ function buildUnifiedAuditRecords(stockLogs, returnLogs, disposalLogs, batches) 
       category: 'pemusnahan',
       nama_obat: entry.nama_obat || '-',
       nomor_batch: entry.nomor_batch || '-',
-      nama_distributor: batchById.get(Number(entry.batch_id))?.nama_distributor || '-',
+      nama_distributor: batchById.get(String(entry.batch_id))?.nama_distributor || '-',
       jumlah_sebelum: '-',
       jumlah_sesudah: '-',
       selisih: -(Number(entry.jumlah_dibuang) || 0),
@@ -138,7 +159,11 @@ function buildUnifiedAuditRecords(stockLogs, returnLogs, disposalLogs, batches) 
   return records.sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)));
 }
 
-export function LaporanAuditPage({ onNavigateToOpname }) {
+export function LaporanAuditPage({
+  onNavigateToOpname,
+  initialOutgoingFilters,
+  onInitialOutgoingFiltersApplied,
+}) {
   const [batches, setBatches] = useState([]);
   const [stockLogs, setStockLogs] = useState([]);
   const [returnLogs, setReturnLogs] = useState([]);
@@ -152,10 +177,120 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
 
+  // State khusus tab baca-saja "Riwayat Keluar" (transaksi_keluar, paginasi server-side 50/halaman)
+  const [outgoingRows, setOutgoingRows] = useState([]);
+  const [outgoingMeta, setOutgoingMeta] = useState({ total: 0, page: 1, limit: 50, total_pages: 1 });
+  const [outgoingSummary, setOutgoingSummary] = useState({
+    total_transaksi: 0,
+    total_unit: 0,
+    per_jenis: { umum: 0, resep: 0, retur: 0, kedaluwarsa: 0 },
+    periode: { dari: '2025-11-01', sampai: '2026-10-31' },
+    daftar_kategori: [],
+  });
+  const [outgoingLoading, setOutgoingLoading] = useState(false);
+  const [outgoingError, setOutgoingError] = useState('');
+  const [outgoingPage, setOutgoingPage] = useState(1);
+  const [outgoingSearch, setOutgoingSearch] = useState('');
+  const [outgoingSearchDebounced, setOutgoingSearchDebounced] = useState('');
+  const [outgoingKategoriList, setOutgoingKategoriList] = useState([]);
+  const [outgoingJenisList, setOutgoingJenisList] = useState([]);
+  const [outgoingDateFrom, setOutgoingDateFrom] = useState('');
+  const [outgoingDateTo, setOutgoingDateTo] = useState('');
+  const [outgoingSortBy, setOutgoingSortBy] = useState('tanggal');
+  const [outgoingSortDir, setOutgoingSortDir] = useState('desc');
+
+  useEffect(() => {
+    if (!initialOutgoingFilters) return;
+    setActiveCategory('keluar');
+    setOutgoingSearch('');
+    setOutgoingSearchDebounced('');
+    setOutgoingKategoriList(initialOutgoingFilters.kategori ? [initialOutgoingFilters.kategori] : []);
+    setOutgoingJenisList([]);
+    setOutgoingDateFrom(initialOutgoingFilters.dari || '');
+    setOutgoingDateTo(initialOutgoingFilters.sampai || '');
+    setOutgoingPage(1);
+    onInitialOutgoingFiltersApplied?.();
+  }, [initialOutgoingFilters]);
+
+  const toggleOutgoingKategori = (kat) => {
+    setOutgoingKategoriList((prev) =>
+      prev.includes(kat) ? prev.filter((item) => item !== kat) : [...prev, kat]
+    );
+    setOutgoingPage(1);
+  };
+
+  const toggleOutgoingJenis = (jns) => {
+    setOutgoingJenisList((prev) =>
+      prev.includes(jns) ? prev.filter((item) => item !== jns) : [...prev, jns]
+    );
+    setOutgoingPage(1);
+  };
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setOutgoingSearchDebounced(outgoingSearch.trim());
+      setOutgoingPage(1);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [outgoingSearch]);
+
+  useEffect(() => {
+    if (activeCategory !== 'keluar') return undefined;
+    let active = true;
+    const loadOutgoing = async () => {
+      setOutgoingLoading(true);
+      setOutgoingError('');
+      try {
+        const res = await api.getTransaksiKeluar({
+          search: outgoingSearchDebounced || undefined,
+          kategori: outgoingKategoriList.length > 0 ? outgoingKategoriList : undefined,
+          jenis: outgoingJenisList.length > 0 ? outgoingJenisList : undefined,
+          dari: outgoingDateFrom || undefined,
+          sampai: outgoingDateTo || undefined,
+          sort_by: outgoingSortBy,
+          sort_dir: outgoingSortDir,
+          page: outgoingPage,
+          limit: 50,
+        });
+        if (!active) return;
+        setOutgoingRows(res.data || []);
+        setOutgoingMeta(res.meta || { total: 0, page: outgoingPage, limit: 50, total_pages: 1 });
+        if (res.ringkasan) setOutgoingSummary(res.ringkasan);
+      } catch (e) {
+        if (active) setOutgoingError(e?.message || 'Gagal memuat riwayat barang keluar.');
+      } finally {
+        if (active) setOutgoingLoading(false);
+      }
+    };
+    loadOutgoing();
+    return () => {
+      active = false;
+    };
+  }, [
+    activeCategory,
+    outgoingSearchDebounced,
+    outgoingKategoriList,
+    outgoingJenisList,
+    outgoingDateFrom,
+    outgoingDateTo,
+    outgoingSortBy,
+    outgoingSortDir,
+    outgoingPage,
+  ]);
+
+  // Naik setiap kali cache laporan diperbarui di latar -> muat ulang senyap
+  const [reportsTick, setReportsTick] = useState(0);
+  useCacheRefresh(() => setReportsTick((t) => t + 1), [
+    '/batches',
+    '/penyesuaian-stok',
+    '/retur',
+    '/pembuangan',
+  ]);
+
   useEffect(() => {
     let active = true;
     const loadReports = async () => {
-      setLoading(true);
+      if (reportsTick === 0) setLoading(true);
       try {
         const [batchRes, sLogs, rLogs, dLogs] = await Promise.all([
           api.getBatches(),
@@ -178,7 +313,7 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reportsTick]);
 
   const unifiedRecords = useMemo(
     () => buildUnifiedAuditRecords(stockLogs, returnLogs, disposalLogs, batches),
@@ -208,11 +343,13 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
         if (!matchText) return false;
       }
 
-      if (petugasFilter === 'pemilik') {
-        if (!rec.petugas.toLowerCase().includes('pemilik')) return false;
-      } else if (petugasFilter === 'karyawan') {
-        const p = rec.petugas.toLowerCase();
-        if (!p.includes('karyawan') && !p.includes('staf') && !p.includes('shift')) return false;
+      if (petugasFilter !== 'semua') {
+        const p = rec.petugas.toLowerCase().trim();
+        const isOwner = p.includes('pemilik') || p.includes('admin');
+        const isSystem = !p || p === '-' || p === 'petugas apotek';
+        if (petugasFilter === 'pemilik' && !isOwner) return false;
+        if (petugasFilter === 'karyawan' && (isOwner || isSystem)) return false;
+        if (petugasFilter === 'sistem' && !isSystem) return false;
       }
 
       if (dampakFilter === 'berkurang' && rec.selisih >= 0) return false;
@@ -281,8 +418,52 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
     return Object.values(map).sort((a, b) => b.returNilai - a.returNilai || b.nilaiAktif - a.nilaiAktif);
   }, [batches, returnLogs]);
 
-  const handleExportFilteredCsv = () => {
-    if (filteredRecords.length === 0) return;
+  const isOutgoingTab = activeCategory === 'keluar';
+
+  const outgoingKategoriOptions = useMemo(() => {
+    if (Array.isArray(outgoingSummary.daftar_kategori) && outgoingSummary.daftar_kategori.length > 0) {
+      return outgoingSummary.daftar_kategori;
+    }
+    return Array.from(new Set(batches.map((b) => b.kategori || 'Umum'))).sort((a, b) => a.localeCompare(b));
+  }, [outgoingSummary.daftar_kategori, batches]);
+
+  const hasOutgoingFilter =
+    outgoingSearch.trim() !== '' ||
+    outgoingKategoriList.length > 0 ||
+    outgoingJenisList.length > 0 ||
+    outgoingDateFrom !== '' ||
+    outgoingDateTo !== '';
+
+  const resetOutgoingFilters = () => {
+    setOutgoingSearch('');
+    setOutgoingSearchDebounced('');
+    setOutgoingKategoriList([]);
+    setOutgoingJenisList([]);
+    setOutgoingDateFrom('');
+    setOutgoingDateTo('');
+    setOutgoingPage(1);
+  };
+
+  const buildAuditExportPayload = () => {
+    if (isOutgoingTab) {
+      const headers = ['Tanggal', 'Nama Obat', 'Jenis Obat', 'Jenis Keluar', 'Jumlah'];
+      const rows = outgoingRows.map((r) => [
+        r.tanggal || '-',
+        r.nama_obat || '-',
+        r.kategori || 'Umum',
+        OUTGOING_JENIS_META[r.jenis]?.label || r.jenis || '-',
+        `${Number(r.jumlah ?? 0)} ${r.satuan || 'unit'}`,
+      ]);
+      const dateStamp = new Date().toISOString().split('T')[0];
+      return {
+        headers,
+        rows,
+        baseName: `riwayat_keluar_simulasi_hal${outgoingMeta.page}_${dateStamp}`,
+        title: 'Riwayat Barang Keluar — Data Simulasi (Nov 2025 – Okt 2026)',
+        subtitle: `Halaman ${outgoingMeta.page} dari ${outgoingMeta.total_pages} (${outgoingRows.length} dari ${outgoingMeta.total} transaksi)`,
+      };
+    }
+
     const headers = [
       'Waktu',
       'Jenis Laporan',
@@ -310,11 +491,74 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
       r.petugas,
     ]);
     const suffix = activeCategory === 'semua' ? 'lengkap' : activeCategory;
-    exportToExcelCsv(
-      `laporan_audit_${suffix}_${new Date().toISOString().split('T')[0]}.csv`,
+    const dateStamp = new Date().toISOString().split('T')[0];
+    const baseName = `laporan_audit_${suffix}_${dateStamp}`;
+    const title = `Laporan & Riwayat Audit (${CATEGORY_META[activeCategory]?.label || 'Semua Kategori'})`;
+    const subtitle = `${filteredRecords.length} catatan audit`;
+    return { headers, rows, baseName, title, subtitle };
+  };
+
+  const activeExportCount = isOutgoingTab ? outgoingRows.length : filteredRecords.length;
+
+  const handleExportFilteredCsv = () => {
+    if (activeExportCount === 0) return;
+    const { headers, rows, baseName } = buildAuditExportPayload();
+    exportToExcelCsv(`${baseName}.csv`, headers, rows);
+  };
+
+  const handleExportPdf = async () => {
+    if (activeExportCount === 0) return;
+    const { headers, rows, baseName, title, subtitle } = buildAuditExportPayload();
+    await exportToPdf({ filename: baseName, title, subtitle, headers, rows });
+  };
+
+  const handleExportWord = async () => {
+    if (activeExportCount === 0) return;
+    const { headers, rows, baseName, title, subtitle } = buildAuditExportPayload();
+    await exportToWordDocx({ filename: baseName, title, subtitle, headers, rows });
+  };
+
+  const handleExportExcel = async () => {
+    if (activeExportCount === 0) return;
+    const { headers, rows, baseName } = buildAuditExportPayload();
+    await exportToExcelWorkbook({
+      filename: baseName,
+      sheetName: isOutgoingTab ? 'Riwayat Keluar' : 'Laporan Audit',
       headers,
-      rows
-    );
+      rows,
+      bookType: 'xls',
+    });
+  };
+
+  const handleExportXlsx = async () => {
+    if (activeExportCount === 0) return;
+    const { headers, rows, baseName } = buildAuditExportPayload();
+    await exportToExcelWorkbook({
+      filename: baseName,
+      sheetName: isOutgoingTab ? 'Riwayat Keluar' : 'Laporan Audit',
+      headers,
+      rows,
+      bookType: 'xlsx',
+    });
+  };
+
+  const handleExportJson = () => {
+    if (activeExportCount === 0) return;
+    const { headers, rows, baseName, title, subtitle } = buildAuditExportPayload();
+    exportToJsonFile({
+      filename: baseName,
+      title,
+      subtitle,
+      headers,
+      rows,
+      records: isOutgoingTab ? outgoingRows : filteredRecords,
+    });
+  };
+
+  const handlePrintAudit = () => {
+    if (activeExportCount === 0) return;
+    const { headers, rows, title, subtitle } = buildAuditExportPayload();
+    printTableDocument({ title, subtitle, headers, rows });
   };
 
   const categoryTabs = [
@@ -323,6 +567,7 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
     { id: 'retur', label: 'Retur PBF', count: categoryCounts.retur },
     { id: 'pemusnahan', label: 'Pemusnahan', count: categoryCounts.pemusnahan },
     { id: 'penjualan', label: 'Prioritas Jual', count: categoryCounts.penjualan },
+    { id: 'keluar', label: 'Riwayat Keluar', count: outgoingMeta.total > 0 ? outgoingMeta.total : 'Simulasi' },
   ];
 
   return (
@@ -359,11 +604,21 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
 
       {/* Tombol Ekspor Dokumen */}
       <ExportButtonsBar
-        title={`Ekspor Laporan Audit (${filteredRecords.length} Catatan)`}
+        title={
+          isOutgoingTab
+            ? `Ekspor Riwayat Keluar — Halaman ${outgoingMeta.page} (${outgoingRows.length} Baris)`
+            : `Ekspor Laporan Audit (${filteredRecords.length} Catatan)`
+        }
         subtitle="Pilih format dokumen (PDF, Word, Excel, XLSX, CSV, JSON, atau Cetak)."
+        onExportPdf={handleExportPdf}
+        onExportWord={handleExportWord}
+        onExportExcel={handleExportExcel}
+        onExportXlsx={handleExportXlsx}
         onExportCsv={handleExportFilteredCsv}
+        onExportJson={handleExportJson}
+        onPrint={handlePrintAudit}
         csvTestId="laporan-export-csv"
-        disabled={filteredRecords.length === 0}
+        disabled={activeExportCount === 0}
       />
 
       {/* 4 Kartu Ringkasan Laporan */}
@@ -438,6 +693,203 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
           })}
         </div>
 
+        {isOutgoingTab ? (
+          <div className="space-y-3" data-testid="laporan-keluar-filters">
+            <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/90 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+              <div className="flex items-center gap-2 min-w-0">
+                <History className="w-4 h-4 text-amber-700 shrink-0" />
+                <span className="leading-snug">
+                  <strong className="font-bold">Riwayat Barang Keluar (Baca-Saja)</strong> — Histori pengeluaran per batch untuk menelusuri sisa stok dan laju penjualan harian.
+                </span>
+              </div>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10.5px] font-extrabold shrink-0">
+                Data Simulasi (Nov 2025 – Okt 2026)
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2">
+                <span className="text-[10px] font-bold text-slate-500 block">Total Transaksi</span>
+                <strong className="text-sm sm:text-base font-black text-slate-950 tabular-nums">
+                  {Number(outgoingSummary.total_transaksi || 0).toLocaleString('id-ID')}
+                </strong>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2">
+                <span className="text-[10px] font-bold text-slate-500 block">Total Unit Keluar</span>
+                <strong className="text-sm sm:text-base font-black text-rose-700 tabular-nums">
+                  {Number(outgoingSummary.total_unit || 0).toLocaleString('id-ID')} unit
+                </strong>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2">
+                <span className="text-[10px] font-bold text-slate-500 block">Penjualan (Umum + Resep)</span>
+                <strong className="text-sm sm:text-base font-black text-emerald-700 tabular-nums">
+                  {(
+                    Number(outgoingSummary.per_jenis?.umum || 0) +
+                    Number(outgoingSummary.per_jenis?.resep || 0)
+                  ).toLocaleString('id-ID')}{' '}
+                  unit
+                </strong>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2">
+                <span className="text-[10px] font-bold text-slate-500 block">Retur + Kedaluwarsa</span>
+                <strong className="text-sm sm:text-base font-black text-amber-800 tabular-nums">
+                  {(
+                    Number(outgoingSummary.per_jenis?.retur || 0) +
+                    Number(outgoingSummary.per_jenis?.kedaluwarsa || 0)
+                  ).toLocaleString('id-ID')}{' '}
+                  unit
+                </strong>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-2">
+                <div className="relative lg:col-span-4">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    data-testid="laporan-keluar-search"
+                    value={outgoingSearch}
+                    onChange={(e) => setOutgoingSearch(e.target.value)}
+                    placeholder="Cari nama obat..."
+                    className="w-full h-10 sm:h-9 pl-9 pr-3 text-xs rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  />
+                </div>
+
+                <div className="lg:col-span-4">
+                  <MultiSelectDropdown
+                    testId="laporan-keluar-kategori-dropdown"
+                    options={outgoingKategoriOptions}
+                    selected={outgoingKategoriList}
+                    onToggle={toggleOutgoingKategori}
+                    onClear={() => {
+                      setOutgoingKategoriList([]);
+                      setOutgoingPage(1);
+                    }}
+                    placeholder="Semua Jenis Obat"
+                    searchPlaceholder="Cari jenis obat..."
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 lg:col-span-4">
+                  <label className="flex items-center gap-1 h-10 sm:h-9 px-2.5 rounded-xl border border-slate-200 bg-white focus-within:ring-2 focus-within:ring-emerald-500/20">
+                    <span className="text-[10.5px] font-bold text-slate-400 shrink-0">Dari</span>
+                    <input
+                      type="date"
+                      value={outgoingDateFrom}
+                      onChange={(e) => {
+                        setOutgoingDateFrom(e.target.value);
+                        setOutgoingPage(1);
+                      }}
+                      aria-label="Dari tanggal keluar"
+                      className="w-full min-w-0 bg-transparent text-[11px] font-semibold text-slate-700 focus:outline-none"
+                    />
+                  </label>
+                  <label className="flex items-center gap-1 h-10 sm:h-9 px-2.5 rounded-xl border border-slate-200 bg-white focus-within:ring-2 focus-within:ring-emerald-500/20">
+                    <span className="text-[10.5px] font-bold text-slate-400 shrink-0">S/d</span>
+                    <input
+                      type="date"
+                      value={outgoingDateTo}
+                      onChange={(e) => {
+                        setOutgoingDateTo(e.target.value);
+                        setOutgoingPage(1);
+                      }}
+                      aria-label="Sampai tanggal keluar"
+                      className="w-full min-w-0 bg-transparent text-[11px] font-semibold text-slate-700 focus:outline-none"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Chip kategori terpilih (ringkas, bisa hapus satu-satu) */}
+              {outgoingKategoriList.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10.5px] font-bold text-slate-400">Jenis Obat:</span>
+                  {outgoingKategoriList.map((kat) => (
+                    <span
+                      key={kat}
+                      className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold"
+                    >
+                      <span>{kat}</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleOutgoingKategori(kat)}
+                        className="p-0.5 rounded-full hover:bg-emerald-200/70 text-emerald-700 transition cursor-pointer"
+                        aria-label={`Hapus filter ${kat}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* Multi-select Pill: Jenis Keluar */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div
+                  data-testid="laporan-keluar-jenis-chips"
+                  className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-50 border border-slate-200/80"
+                >
+                  <span className="text-[10px] font-bold text-slate-400 px-1.5">
+                    Jenis Keluar
+                    {outgoingJenisList.length > 0 ? ` (${outgoingJenisList.length}):` : ':'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOutgoingJenisList([]);
+                      setOutgoingPage(1);
+                    }}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      outgoingJenisList.length === 0
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Semua
+                  </button>
+                  {[
+                    { id: 'umum', label: 'Penjualan Umum' },
+                    { id: 'resep', label: 'Resep Dokter' },
+                    { id: 'retur', label: 'Retur PBF' },
+                    { id: 'kedaluwarsa', label: 'Kedaluwarsa' },
+                  ].map((opt) => {
+                    const selected = outgoingJenisList.includes(opt.id);
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`chip-jenis-${opt.id}`}
+                        onClick={() => toggleOutgoingJenis(opt.id)}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                          selected
+                            ? 'bg-emerald-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {selected && <Check className="w-3 h-3 shrink-0" />}
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {hasOutgoingFilter && (
+                  <button
+                    type="button"
+                    data-testid="laporan-keluar-reset"
+                    onClick={resetOutgoingFilters}
+                    className="inline-flex items-center gap-1 text-[11px] text-emerald-700 hover:text-emerald-900 font-bold cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Reset Filter</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+        <>
         <div className="space-y-2">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-2">
             <div className="relative lg:col-span-6">
@@ -486,6 +938,7 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
                 { id: 'semua', label: 'Semua' },
                 { id: 'pemilik', label: 'Pemilik' },
                 { id: 'karyawan', label: 'Karyawan' },
+                { id: 'sistem', label: 'Sistem' },
               ].map((opt) => (
                 <button
                   key={opt.id}
@@ -550,11 +1003,54 @@ export function LaporanAuditPage({ onNavigateToOpname }) {
             </button>
           )}
         </div>
+        </>
+        )}
       </section>
 
       {/* Daftar Hasil Laporan */}
       <section className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-        {loading ? (
+        {isOutgoingTab ? (
+          outgoingLoading ? (
+            <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500 font-medium">
+              <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+              <span>Memuat riwayat barang keluar...</span>
+            </div>
+          ) : outgoingError ? (
+            <div className="py-10 px-4 text-center text-xs font-semibold text-rose-700">
+              {outgoingError}
+            </div>
+          ) : outgoingRows.length === 0 ? (
+            <div className="py-12 px-4 text-center space-y-2">
+              <History className="w-8 h-8 text-slate-300 mx-auto" />
+              <p className="text-xs font-bold text-slate-700">
+                Tidak ada transaksi keluar yang cocok dengan filter saat ini.
+              </p>
+              {hasOutgoingFilter && (
+                <button
+                  type="button"
+                  onClick={resetOutgoingFilters}
+                  className="btn-outline h-9 px-3 text-xs font-bold mx-auto"
+                >
+                  Reset Filter Riwayat Keluar
+                </button>
+              )}
+            </div>
+          ) : (
+            <TransaksiKeluarTable
+              rows={outgoingRows}
+              meta={outgoingMeta}
+              sortBy={outgoingSortBy}
+              sortDir={outgoingSortDir}
+              loading={outgoingLoading}
+              onSortChange={(col, dir) => {
+                setOutgoingSortBy(col);
+                setOutgoingSortDir(dir);
+                setOutgoingPage(1);
+              }}
+              onPageChange={(nextPage) => setOutgoingPage(nextPage)}
+            />
+          )
+        ) : loading ? (
           <div className="py-12 text-center text-xs text-slate-500 font-medium">
             Memuat data laporan &amp; audit...
           </div>

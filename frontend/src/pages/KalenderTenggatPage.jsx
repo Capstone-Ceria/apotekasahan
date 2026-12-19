@@ -15,6 +15,7 @@ import {
   Building2,
 } from 'lucide-react';
 import { api, USE_MOCK } from '../services/api';
+import { useCacheRefresh } from '../hooks/useCacheRefresh';
 import { exportCalendarIcs, exportToExcelCsv } from '../utils/fileTools';
 import {
   NAMA_BULAN,
@@ -27,6 +28,7 @@ import {
   formatShortDateId,
 } from '../utils/formatters';
 import { getHolidayInfo } from '../utils/holidaysId';
+import { useAuth } from '../context/AuthContext';
 
 const KATEGORI_CATATAN = [
   { id: 'merah', label: 'Tandai Merah / Penting', chipClass: 'bg-rose-600 text-white' },
@@ -81,6 +83,10 @@ function buildCalendarGrid(year, monthIndex) {
 }
 
 export function KalenderTenggatPage() {
+  const { user, isAdmin } = useAuth();
+  // Hapus catatan: hanya pembuat atau admin (dicek juga di backend). Centang selesai tetap untuk semua.
+  const bolehKelolaCatatan = (note) =>
+    isAdmin || (note.userId != null && user?.id != null && String(note.userId) === String(user.id));
   const realTodayIso = getLocalTodayIso();
   const realNow = parseIsoDateLocal(realTodayIso) || new Date();
 
@@ -98,11 +104,19 @@ export function KalenderTenggatPage() {
   const [noteCategory, setNoteCategory] = useState('merah');
   const [feedbackMsg, setFeedbackMsg] = useState(null);
 
+  // Naik setiap kali cache batch/catatan diperbarui di latar -> muat ulang senyap
+  const [refreshTick, setRefreshTick] = useState(0);
+  useCacheRefresh(() => setRefreshTick((t) => t + 1), [
+    '/batches',
+    '/pengaturan',
+    '/kalender/catatan',
+  ]);
+
   useEffect(() => {
     let active = true;
     const fetchCalendarData = async () => {
       try {
-        setLoading(true);
+        if (refreshTick === 0) setLoading(true);
         const [resBatches, resSettings, resNotes] = await Promise.all([
           api.getBatches(),
           api.getSettings().catch(() => null),
@@ -128,7 +142,7 @@ export function KalenderTenggatPage() {
     return () => {
       active = false;
     };
-  }, [realTodayIso]);
+  }, [realTodayIso, refreshTick]);
 
   const showNotice = (text) => {
     setFeedbackMsg(text);
@@ -1116,6 +1130,7 @@ export function KalenderTenggatPage() {
                         {note.text}
                       </span>
                     </button>
+                    {bolehKelolaCatatan(note) && (
                     <button
                       type="button"
                       onClick={() => handleDeleteNote(note.id)}
@@ -1124,6 +1139,7 @@ export function KalenderTenggatPage() {
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
+                    )}
                   </div>
                 ))}
               </div>

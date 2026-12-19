@@ -22,6 +22,17 @@ function normalisasiCatatan(row) {
 }
 
 /**
+ * Catatan boleh diubah isinya / dihapus hanya oleh pembuatnya atau admin.
+ * Catatan lama tanpa user_id hanya bisa dikelola admin.
+ * `user` kosong = pemanggilan internal (bukan dari HTTP), tidak dibatasi.
+ */
+function bolehKelola(catatan, user) {
+  if (!user) return true;
+  if (user.role === 'admin') return true;
+  return catatan.user_id != null && user.id != null && String(catatan.user_id) === String(user.id);
+}
+
+/**
  * Pengelolaan catatan harian operasional pada halaman Kalender (lintas shift/perangkat).
  */
 function buatLayananCatatanKalender(ctx) {
@@ -75,10 +86,16 @@ function buatLayananCatatanKalender(ctx) {
     return normalisasiCatatan(row);
   }
 
-  async function ubah(id, payload) {
+  async function ubah(id, payload, user) {
     const idNum = Number(id);
     const lama = await repo.ambilCatatanKalender(idNum);
     if (!lama) throw galat.tidakDitemukan('Catatan kalender tidak ditemukan');
+
+    // Centang selesai boleh oleh siapa saja (checklist lintas shift); ubah isi hanya pembuat/admin.
+    const ubahIsi = ['tanggal', 'teks', 'kategori'].some((k) => payload[k] !== undefined);
+    if (ubahIsi && !bolehKelola(lama, user)) {
+      throw galat.dilarang('Hanya pembuat catatan atau admin yang boleh mengubah isi catatan ini');
+    }
 
     const patch = {};
     if (payload.tanggal !== undefined) {
@@ -110,8 +127,13 @@ function buatLayananCatatanKalender(ctx) {
     return normalisasiCatatan(row);
   }
 
-  async function hapus(id) {
+  async function hapus(id, user) {
     const idNum = Number(id);
+    const lama = await repo.ambilCatatanKalender(idNum);
+    if (!lama) throw galat.tidakDitemukan('Catatan kalender tidak ditemukan');
+    if (!bolehKelola(lama, user)) {
+      throw galat.dilarang('Hanya pembuat catatan atau admin yang boleh menghapus catatan ini');
+    }
     const dihapus = await repo.hapusCatatanKalender(idNum);
     if (!dihapus) throw galat.tidakDitemukan('Catatan kalender tidak ditemukan');
     return { id: Number(dihapus.id), terhapus: true };

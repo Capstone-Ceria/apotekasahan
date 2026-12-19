@@ -76,12 +76,19 @@ export function ExportButtonsBar({
   title = 'Ekspor Dokumen & Laporan',
   subtitle = 'Pilih format ekspor yang dibutuhkan.',
   onExportCsv,
+  onExportPdf,
+  onExportWord,
+  onExportExcel,
+  onExportXlsx,
+  onExportJson,
+  onPrint,
   csvTestId,
   disabled = false,
   className = '',
   embedded = false,
 }) {
   const [feedback, setFeedback] = useState('');
+  const [busyId, setBusyId] = useState(null);
   const timerRef = useRef(null);
 
   useEffect(() => {
@@ -96,17 +103,37 @@ export function ExportButtonsBar({
     timerRef.current = setTimeout(() => setFeedback(''), 4000);
   };
 
-  const handleClick = (fmt) => {
-    if (disabled) return;
-    if (fmt.id === 'csv' && typeof onExportCsv === 'function') {
-      onExportCsv();
-      showNotice('File ekspor CSV (.csv) sedang diunduh.');
+  const handleClick = async (fmt) => {
+    if (disabled || busyId) return;
+    const handlerMap = {
+      pdf: onExportPdf,
+      word: onExportWord,
+      excel: onExportExcel,
+      xlsx: onExportXlsx,
+      csv: onExportCsv,
+      json: onExportJson,
+      print: onPrint,
+    };
+    const handler = handlerMap[fmt.id];
+    if (typeof handler !== 'function') {
+      const extSuffix = fmt.ext ? ` (${fmt.ext})` : '';
+      showNotice(`Format ${fmt.label}${extSuffix} belum tersedia untuk tampilan ini.`);
       return;
     }
-    const extSuffix = fmt.ext ? ` (${fmt.ext})` : '';
-    showNotice(
-      `Tombol Ekspor ${fmt.label}${extSuffix} siap — integrasi proses backend menyusul.`
-    );
+
+    setBusyId(fmt.id);
+    try {
+      await handler();
+      showNotice(
+        fmt.id === 'print'
+          ? 'Dialog cetak dokumen dibuka.'
+          : `File ekspor ${fmt.label} (${fmt.ext}) sedang diunduh.`
+      );
+    } catch (err) {
+      showNotice(err?.message || `Gagal mengekspor format ${fmt.label}.`);
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
@@ -136,13 +163,13 @@ export function ExportButtonsBar({
                 key={fmt.id}
                 type="button"
                 data-testid={fmt.id === 'csv' && csvTestId ? csvTestId : `export-btn-${fmt.id}`}
-                disabled={disabled}
+                disabled={disabled || Boolean(busyId)}
                 onClick={() => handleClick(fmt)}
                 className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-xl border text-[11px] font-bold transition active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${fmt.toneClass}`}
                 title={`Ekspor ${fmt.label}${fmt.ext ? ` (${fmt.ext})` : ''}`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{fmt.label}</span>
+                <span>{busyId === fmt.id ? 'Proses...' : fmt.label}</span>
               </button>
             );
           })}

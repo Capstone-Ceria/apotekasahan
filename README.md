@@ -112,9 +112,9 @@ Nilai rahasia **hanya** diisi di `.env` lokal, dashboard Render/Vercel, atau Git
 |---|---|---|
 | `DATABASE_URL` | backend | Connection string Supabase (Session Pooler, port 5432) |
 | `DATABASE_SSL` | backend | `true` untuk Supabase |
-| `JWT_SECRET` | backend | String acak panjang |
+| `JWT_SECRET` | backend | String acak minimal 32 karakter. Wajib bila `DATABASE_URL` terisi atau `NODE_ENV=production` (server menolak start kalau kosong) |
 | `JWT_EXPIRES_IN` | backend | Default `12h` |
-| `CORS_ORIGIN` | backend | Daftar origin dipisah koma, misal `https://demosimaaf.web.id` |
+| `CORS_ORIGIN` | backend | Daftar origin dipisah koma, misal `https://demosimaaf.web.id`. Varian `www.` otomatis ikut diizinkan. Kosong = semua request browser ditolak |
 | `PREDIKSI_MODE` | backend | `http`, `stub`, atau `mati` |
 | `PREDIKSI_URL` / `PREDIKSI_SECRET` | backend | Alamat dan kunci AI service untuk prediksi risiko |
 | `AI_SERVICE_URL` | backend (dan GitHub Secrets) | Alamat AI service untuk OCR faktur + warm-up workflow risiko malam (fallback ke `PREDIKSI_URL`) |
@@ -123,7 +123,8 @@ Nilai rahasia **hanya** diisi di `.env` lokal, dashboard Render/Vercel, atau Git
 | `GEMINI_MODEL` | ai-service | Default `gemini-2.5-flash`; opsional `GEMINI_TIMEOUT_MS` (default `45000`) |
 | `CORS_ORIGINS` / `MAX_OCR_BYTES` | ai-service | Opsional: origin CORS dipisah koma (default `*`) dan batas ukuran berkas OCR (default 12MB) |
 | `CRON_SECRET` | backend + GitHub Secrets | Pengaman endpoint job risiko malam |
-| `SEED_ADMIN_PASSWORD` / `SEED_KARYAWAN_PASSWORD` | backend | Password akun awal saat migrasi (wajib diisi untuk deploy) |
+| `SEED_ADMIN_PASSWORD` / `SEED_KARYAWAN_PASSWORD` | backend | Password akun awal saat migrasi. Wajib, minimal 8 karakter, bukan password demo. Akun lama bisa diganti lewat `PASSWORD_BARU=... npm run db:ganti-password -- <email>` |
+| `IZINKAN_HEADER_PERAN` | backend | Hanya untuk uji lokal. Server menolak start bila `true` saat `DATABASE_URL` terisi |
 | `VITE_API_BASE_URL` | frontend | URL backend + `/api/v1` |
 | `VITE_USE_MOCK` | frontend | `false` untuk produksi (label `Data Simulasi` dan mode mock ikut nonaktif) |
 | `BACKEND_API_URL` | GitHub Secrets | Dipakai workflow `risiko-malam.yml` (pukul 02:00 WIB) |

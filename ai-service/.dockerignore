@@ -1,6 +1,17 @@
 .venv/
+.venv
 __pycache__/
+__pycache__
 *.pyc
 .env
+.env.*
 .git
+*.xlsx
+*.png
+*.jpeg
+*.jpg
 test_faktur.png
+train_model.py
+evaluasi_model.py
+README.md
+tests/

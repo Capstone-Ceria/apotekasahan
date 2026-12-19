@@ -1,0 +1,36 @@
+# Deploy backend + AI service di satu VPS.
+# Jalankan dari folder deploy/:  sudo docker compose up -d --build
+# Semua nilai rahasia diambil dari deploy/.env (salin dari .env.example, jangan di-commit).
+#
+# HTTPS ditangani Caddy yang sudah terpasang di server (bukan container ini):
+# tambahkan isi deploy/Caddyfile ke /etc/caddy/Caddyfile lalu reload Caddy.
+
+name: simaaf
+
+services:
+  ai:
+    build: ../ai-service
+    restart: unless-stopped
+    environment:
+      INTERNAL_SECRET: ${PREDIKSI_SECRET:?PREDIKSI_SECRET wajib diisi di deploy/.env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_TIMEOUT_MS: ${GEMINI_TIMEOUT_MS:-45000}
+    # Tidak dibuka ke host maupun publik; hanya bisa diakses backend lewat jaringan internal Docker.
+    expose:
+      - "8000"
+
+  backend:
+    build: ../backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      PREDIKSI_MODE: http
+      PREDIKSI_URL: http://ai:8000
+    depends_on:
+      - ai
+    # Hanya bisa diakses dari dalam server (oleh Caddy host), tidak langsung dari internet.
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-5001}:5000"

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { api, USE_MOCK, hitungSelisihHari, isBatchActive } from '../services/api';
+import { useCacheRefresh } from '../hooks/useCacheRefresh';
 import { useAuth } from '../context/AuthContext';
 import { StatusReturBadge, StatusRisikoBadge } from '../components/common/StatusBadge';
 import { BatchActionModal } from '../components/retur/BatchActionModal';
@@ -38,10 +39,11 @@ export function InventoriBatchPage({
   initialSearch = '',
   onClearInitialSearch,
 }) {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [allBatches, setAllBatches] = useState([]);
   const [distributors, setDistributors] = useState([]);
   const [obatList, setObatList] = useState([]);
+  const [kategoriConfig, setKategoriConfig] = useState([]);
   const [tanggalAcuan, setTanggalAcuan] = useState('2026-10-31');
   const [settings, setSettings] = useState({
     stok_minimum_default: 10,
@@ -77,16 +79,17 @@ export function InventoriBatchPage({
   const [newFolderName, setNewFolderName] = useState('');
   const [newFolderTone, setNewFolderTone] = useState('emerald');
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = async ({ senyap = false } = {}) => {
+    if (!senyap) setLoading(true);
     try {
-      const [batchRes, distRes, oList, sData, prof, rackCfg] = await Promise.all([
+      const [batchRes, distRes, oList, sData, prof, rackCfg, katList] = await Promise.all([
         api.getBatches(),
         api.getDistributors(),
         api.getObatList(),
         api.getSettings(),
         api.getProfile(),
         api.getRackConfig().catch(() => null),
+        api.getKategoriList().catch(() => []),
       ]);
       setAllBatches(batchRes.data || []);
       if (batchRes.tanggal_acuan || sData?.tanggal_acuan) {
@@ -96,6 +99,7 @@ export function InventoriBatchPage({
       setApotekProfile(prof || null);
       setDistributors(distRes || []);
       setObatList(oList || []);
+      setKategoriConfig(Array.isArray(katList) ? katList : []);
       if (rackCfg) {
         if (Array.isArray(rackCfg.folders) && rackCfg.folders.length > 0) {
           setRackFolders(rackCfg.folders);
@@ -130,6 +134,13 @@ export function InventoriBatchPage({
   useEffect(() => {
     loadData();
   }, []);
+
+  useCacheRefresh(() => loadData({ senyap: true }), [
+    '/batches',
+    '/obat',
+    '/distributor',
+    '/pengaturan',
+  ]);
 
   useEffect(() => {
     if (initialSearch) {
@@ -173,6 +184,26 @@ export function InventoriBatchPage({
     return map;
   }, [obatList]);
 
+  const kategoriMinMap = useMemo(() => {
+    const map = new Map();
+    kategoriConfig.forEach((k) => {
+      if (k?.nama && Number(k.stok_minimum) > 0) {
+        map.set(String(k.nama).toLowerCase(), Number(k.stok_minimum));
+      }
+    });
+    return map;
+  }, [kategoriConfig]);
+
+  const activeStokPerObat = useMemo(() => {
+    const map = new Map();
+    allBatches.forEach((b) => {
+      if (!isBatchActive(b)) return;
+      const key = b.obat_id ? `id:${b.obat_id}` : `nama:${(b.nama_obat || '').toLowerCase()}`;
+      map.set(key, (map.get(key) || 0) + (Number(b.jumlah_saat_ini) || 0));
+    });
+    return map;
+  }, [allBatches]);
+
   // Menyaring seluruh batch di semua folder secara instan
   const filteredBatches = useMemo(() => {
     let list = allBatches;
@@ -207,13 +238,33 @@ export function InventoriBatchPage({
           return days !== null && days <= (settings?.batas_kedaluwarsa_warning_hari || 90);
         }
         if (kategoriFilter === 'stok_tipis') {
-          return (b.jumlah_saat_ini ?? 0) <= (settings?.stok_minimum_default || 10);
+          const key = b.obat_id ? `id:${b.obat_id}` : `nama:${(b.nama_obat || '').toLowerCase()}`;
+          const totalObatStok = activeStokPerObat.get(key) ?? (b.jumlah_saat_ini ?? 0);
+          const katName = String(b.kategori || obatMap.get(String(b.obat_id))?.kategori || '').toLowerCase();
+          const minFromKat = katName ? kategoriMinMap.get(katName) : null;
+          const minStok =
+            Number(b.stok_minimum) > 0
+              ? Number(b.stok_minimum)
+              : minFromKat || settings?.stok_minimum_default || 10;
+          return totalObatStok <= minStok;
         }
         return true;
       });
     }
     return list;
-  }, [allBatches, search, distributorFilter, risikoFilter, returFilter, kategoriFilter, tanggalAcuan, settings]);
+  }, [
+    allBatches,
+    search,
+    distributorFilter,
+    risikoFilter,
+    returFilter,
+    kategoriFilter,
+    tanggalAcuan,
+    settings,
+    activeStokPerObat,
+    obatMap,
+    kategoriMinMap,
+  ]);
 
   const batchesWithFolderMeta = useMemo(
     () =>
@@ -392,10 +443,16 @@ export function InventoriBatchPage({
         setImportNotice({ type: 'error', text: 'Tidak ada baris batch yang dibaca.' });
         return;
       }
+      const validDist = distributors.some(
+        (d) => String(d.id) === String(parsed.data?.distributor_id)
+      );
+      const distId = validDist
+        ? parsed.data.distributor_id
+        : distributors[0]?.id || 'D01';
       const payload = parsedItems.map((it) => ({
         ...it,
-        distributor_id: parsed.data?.distributor_id || distributors[0]?.id || 1,
-        tanggal_masuk: new Date().toISOString().split('T')[0],
+        distributor_id: distId,
+        tanggal_masuk: tanggalAcuan || new Date().toISOString().split('T')[0],
         keterangan: `Impor massal (${file.name})`,
       }));
       await api.simpanBatchList(payload);
@@ -485,7 +542,7 @@ export function InventoriBatchPage({
                       batasRetur={leadBatch.batas_retur}
                     />
                     {leadBatch.status_retur !== 'lewat_batas' && (
-                      <StatusRisikoBadge status={leadBatch.status_risiko} skor={leadBatch.skor_risiko} />
+                      <StatusRisikoBadge status={leadBatch.status_risiko} skor={leadBatch.skor_risiko} keterangan={leadBatch.keterangan} />
                     )}
                     {leadBatch.prioritas_jual && (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
@@ -581,6 +638,7 @@ export function InventoriBatchPage({
                             <StatusRisikoBadge
                               status={leadBatch.status_risiko}
                               skor={leadBatch.skor_risiko}
+                              keterangan={leadBatch.keterangan}
                             />
                           )}
                         </div>
@@ -652,6 +710,7 @@ export function InventoriBatchPage({
               onChange={handleImportFile}
               className="hidden"
             />
+            {isAdmin && (
             <button
               type="button"
               onClick={() => setShowCreateFolderModal(true)}
@@ -661,6 +720,7 @@ export function InventoriBatchPage({
               <FolderPlus className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Folder</span>
             </button>
+            )}
             <button
               type="button"
               onClick={() => fileImportRef.current?.click()}

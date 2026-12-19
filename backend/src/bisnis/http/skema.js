@@ -111,7 +111,10 @@ function buatSkema(konfigurasi) {
 
     queryBatch: Joi.object({
       page: Joi.number().integer().min(1).default(1),
-      limit: Joi.number().integer().min(1).max(500).default(20),
+      // Maks 5000 supaya frontend bisa ambil seluruh batch (±1.400) dalam satu request:
+      // backend memang memuat semua batch per request, jadi memecah ke banyak halaman
+      // hanya mengulang query penuh dan bisa menghasilkan halaman dari waktu berbeda.
+      limit: Joi.number().integer().min(1).max(5000).default(20),
       search: Joi.string().allow('').max(100),
       distributor_id: idDistributor,
       obat_id: idObat,
@@ -188,6 +191,37 @@ function buatSkema(konfigurasi) {
     })
       .min(1)
       .messages({ ...pesanUmum, 'object.min': 'Minimal satu kolom catatan harus diisi' }),
+
+    queryTransaksiKeluar: Joi.object({
+      batch_id: idBatch,
+      search: Joi.string().trim().max(100).allow(''),
+      kategori: Joi.alternatives().try(
+        Joi.string().trim().max(1000).allow(''),
+        Joi.array().items(Joi.string().trim().max(100))
+      ),
+      jenis: Joi.alternatives()
+        .try(
+          Joi.string().trim().max(100).allow(''),
+          Joi.array().items(Joi.string().trim().max(30))
+        )
+        .custom((val, helpers) => {
+          const diizinkan = new Set(['semua', 'umum', 'resep', 'retur', 'kedaluwarsa']);
+          const tokens = (Array.isArray(val) ? val : String(val || '').split(','))
+            .map((x) => String(x).trim().toLowerCase())
+            .filter(Boolean);
+          for (const t of tokens) {
+            if (!diizinkan.has(t)) return helpers.error('any.only');
+          }
+          return tokens.length ? tokens.join(',') : 'semua';
+        })
+        .default('semua'),
+      dari: tanggal,
+      sampai: tanggal,
+      sort_by: Joi.string().valid('transaksi_id', 'tanggal', 'batch_id', 'nama_obat', 'kategori', 'jumlah', 'jenis').default('tanggal'),
+      sort_dir: Joi.string().valid('asc', 'desc').default('desc'),
+      page: Joi.number().integer().min(1).default(1),
+      limit: Joi.number().integer().min(1).max(200).default(50),
+    }).messages(pesanUmum),
   };
 }
 

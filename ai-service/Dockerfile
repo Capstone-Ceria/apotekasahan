@@ -1,18 +1,18 @@
-# Gunakan Python versi ringan
-FROM python:3.11-slim
+FROM python:3.12-slim
 
-# Set folder kerja di dalam container
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
 WORKDIR /app
 
-# Salin dan install daftar library lebih dulu (agar proses build lebih cepat)
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install -r requirements.txt
 
-# Salin seluruh kode aplikasi dan file model (.joblib) ke dalam container
-COPY . .
+COPY main.py ocr_service.py model_risk.joblib ./
 
-# Buka port 8002
-EXPOSE 8002
+RUN useradd --create-home appuser
+USER appuser
 
-# Jalankan FastAPI (mendukung variabel $PORT otomatis saat deploy ke Render/Railway)
-CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-7860}"]
+EXPOSE 8000
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
