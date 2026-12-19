@@ -37,16 +37,18 @@ Frontend  React 18 + Vite + Tailwind CSS ............ Vercel
    ▼
 Backend   Node.js 22 + Express + Joi ................ Render
    │                         │
-   │ HTTP (PREDIKSI_URL)     │ SQL (pg, connection pool)
+   │ HTTP (PREDIKSI_URL /    │ SQL (pg, connection pool)
+   │  AI_SERVICE_URL)        │
    ▼                         ▼
 AI Service FastAPI        Database PostgreSQL ......... Supabase
  ├─ /predict-risk (scikit-learn)
- └─ ekstraksi faktur (Gemini)
+ ├─ /predict-risk/batch (scikit-learn)
+ └─ /ocr-faktur (Gemini, GEMINI_API_KEY server-side)
 
 GitHub Actions ── setiap malam ──► POST /api/v1/risiko/hitung-ulang-malam
 ```
 
-Frontend **tidak** memanggil AI service atau database secara langsung. Semua akses lewat backend Express.
+Frontend **tidak** memanggil AI service atau database secara langsung. Semua akses lewat backend Express — termasuk unggah foto faktur (`POST /api/v1/faktur/ekstrak`) yang diteruskan backend ke FastAPI `/ocr-faktur` dengan `X-Internal-Secret`. Tidak ada token AI yang diketik pengguna di browser.
 
 ## Struktur Repositori
 
@@ -86,11 +88,12 @@ npm test                    # menjalankan seluruh tes
 cd ai-service
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python train_model.py        # hanya jika model_risk.joblib belum ada
+python train_model.py        # latih ulang & tulis model_risk.joblib + feature_importance.png
+python evaluasi_model.py     # tulis ulang EVALUASI_MODEL.md dari pipeline yang sama
 uvicorn main:app --port 8002
 ```
 
-Lalu set `PREDIKSI_MODE=http` dan `PREDIKSI_URL=http://127.0.0.1:8002` di `backend/.env`.
+Isi `GEMINI_API_KEY` dan (opsional) `INTERNAL_SECRET` di `ai-service/.env`. Lalu set di `backend/.env`: `PREDIKSI_MODE=http`, `AI_SERVICE_URL=http://127.0.0.1:8002` (fallback `PREDIKSI_URL`), dan `PREDIKSI_SECRET` sama dengan `INTERNAL_SECRET`.
 
 ### 3. Frontend
 
@@ -113,13 +116,17 @@ Nilai rahasia **hanya** diisi di `.env` lokal, dashboard Render/Vercel, atau Git
 | `JWT_EXPIRES_IN` | backend | Default `12h` |
 | `CORS_ORIGIN` | backend | Daftar origin dipisah koma, misal `https://demosimaaf.web.id` |
 | `PREDIKSI_MODE` | backend | `http`, `stub`, atau `mati` |
-| `PREDIKSI_URL` / `PREDIKSI_SECRET` | backend | Alamat dan kunci AI service |
+| `PREDIKSI_URL` / `PREDIKSI_SECRET` | backend | Alamat dan kunci AI service untuk prediksi risiko |
+| `AI_SERVICE_URL` | backend (dan GitHub Secrets) | Alamat AI service untuk OCR faktur + warm-up workflow risiko malam (fallback ke `PREDIKSI_URL`) |
+| `OCR_TIMEOUT_MS` | backend | Timeout panggilan OCR dari backend ke AI service (default `60000`) |
+| `GEMINI_API_KEY` | ai-service | Kunci Gemini **server-side** untuk OCR faktur; jangan pernah dikirim ke browser |
+| `GEMINI_MODEL` | ai-service | Default `gemini-2.5-flash`; opsional `GEMINI_TIMEOUT_MS` (default `45000`) |
+| `CORS_ORIGINS` / `MAX_OCR_BYTES` | ai-service | Opsional: origin CORS dipisah koma (default `*`) dan batas ukuran berkas OCR (default 12MB) |
 | `CRON_SECRET` | backend + GitHub Secrets | Pengaman endpoint job risiko malam |
 | `SEED_ADMIN_PASSWORD` / `SEED_KARYAWAN_PASSWORD` | backend | Password akun awal saat migrasi (wajib diisi untuk deploy) |
 | `VITE_API_BASE_URL` | frontend | URL backend + `/api/v1` |
-| `VITE_USE_MOCK` | frontend | `false` untuk produksi |
+| `VITE_USE_MOCK` | frontend | `false` untuk produksi (label `Data Simulasi` dan mode mock ikut nonaktif) |
 | `BACKEND_API_URL` | GitHub Secrets | Dipakai workflow `risiko-malam.yml` (pukul 02:00 WIB) |
-| `AI_SERVICE_URL` | GitHub Secrets (opsional) | Dipakai workflow `risiko-malam.yml` untuk warm-up FastAPI Render sebelum inferensi massal |
 | `INTERNAL_SECRET` | ai-service (opsional) | Jika diisi, harus sama dengan `PREDIKSI_SECRET` backend pada header `X-Internal-Secret` |
 
 ## Deploy
@@ -130,6 +137,20 @@ Nilai rahasia **hanya** diisi di `.env` lokal, dashboard Render/Vercel, atau Git
 | Backend | Render (Web Service) | Root `backend`, build `npm install`, start `npm start`. Isi env di atas. |
 | AI Service | Render (Web Service) | Root `ai-service`, start `uvicorn main:app --host 0.0.0.0 --port $PORT`. |
 | Database | Supabase | Migrasi lewat `npm run db:migrate:supabase`. RLS aktif tanpa policy publik. |
+
+## Model AI & Metrik Evaluasi
+
+Model risiko (`ai-service/model_risk.joblib`) adalah **Random Forest** dengan 13 fitur yang sama persis dengan kontrak `ai-service/main.py::_bangun_baris`. Evaluasi memakai *time-based split* (latih cutoff ≤ 2026-07-31, uji 2026-08-01 s.d. 2026-10-31) setelah perbaikan *temporal leakage* pada `rata_rata_penjualan_harian` (hanya penjualan normal sebelum `tgl_masuk`).
+
+| Model (data uji 56 batch) | F1-Score | Precision | Recall | Accuracy | ROC-AUC |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Aturan Sederhana (Baseline) | 0.4375 | 0.2979 | 0.8235 | 0.3571 | - |
+| **Random Forest (dipilih)** | **0.5714** | **0.5556** | **0.5882** | **0.7321** | **0.8205** |
+| Logistic Regression | 0.5517 | 0.6667 | 0.4706 | 0.7679 | 0.7496 |
+| XGBoost (opsional, jika terpasang) | 0.5789 | 0.5238 | 0.6471 | 0.7143 | 0.7315 |
+| HistGradientBoosting (scikit-learn) | 0.5143 | 0.5000 | 0.5294 | 0.6964 | 0.7255 |
+
+Metrik lengkap, alasan pemilihan model, penanganan *class imbalance*, dan keterbatasan ada di [`ai-service/EVALUASI_MODEL.md`](ai-service/EVALUASI_MODEL.md). Angka pada README lama (F1 0,63 / ROC-AUC 0,87) berasal dari perhitungan yang masih mengandung *data leakage* dan sudah diganti.
 
 ## Data
 

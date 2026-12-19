@@ -114,6 +114,37 @@ function mapPengingatItem(i) {
   };
 }
 
+function mapOcrFakturKeForm(data) {
+  const d = data || {};
+  const items = (Array.isArray(d.items) ? d.items : []).map((it, idx) => ({
+    nama_obat: String(it.nama_obat || '').trim() || `Obat ${idx + 1}`,
+    nomor_batch: String(it.no_batch || '').trim(),
+    tanggal_kedaluwarsa: it.tanggal_expired || '',
+    jumlah: Number(it.qty_masuk) > 0 ? Number(it.qty_masuk) : 0,
+    harga_beli_satuan: Number(it.harga_satuan) > 0 ? Number(it.harga_satuan) : 0,
+    satuan: String(it.satuan || '').trim() || 'box',
+  }));
+  return {
+    nomor_faktur: d.no_faktur || null,
+    nama_distributor: d.nama_supplier || '',
+    tanggal_faktur: d.tanggal_faktur || null,
+    total_faktur: d.total_faktur ?? null,
+    items,
+  };
+}
+
+function fileKeBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const hasil = String(reader.result || '');
+      resolve(hasil.includes(',') ? hasil.slice(hasil.indexOf(',') + 1) : hasil);
+    };
+    reader.onerror = () => reject(new Error('Gagal membaca berkas gambar.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export function buatLiveApi({
   DEFAULT_PROFILE,
   DEFAULT_KATEGORI,
@@ -320,13 +351,35 @@ export function buatLiveApi({
       };
     },
 
-    // Ekstraksi faktur foto tetap memakai parser frontend / sampel simulasi
-    async ekstrakFakturFoto() {
-      await new Promise((r) => setTimeout(r, 900));
+    // Ekstraksi faktur: foto/PDF dikirim ke backend -> FastAPI /ocr-faktur (Gemini server-side).
+    // `file == null` hanya untuk tombol Contoh (demo eksplisit) tanpa memanggil AI.
+    async ekstrakFakturFoto(file) {
+      if (!file) {
+        await new Promise((r) => setTimeout(r, 300));
+        return {
+          sukses: true,
+          metode: 'Contoh (Demo)',
+          data: SAMPLE_FAKTUR_EXTRACTION,
+          pesan: 'Data contoh dimuat tanpa memanggil layanan OCR.',
+        };
+      }
+      const base64 = await fileKeBase64(file);
+      const res = await apiRequest('/faktur/ekstrak', {
+        method: 'POST',
+        cache: false,
+        body: {
+          filename: file.name || 'faktur',
+          content_type: file.type || '',
+          data_base64: base64,
+        },
+      });
+      const data = mapOcrFakturKeForm(res.data);
       return {
         sukses: true,
-        data: SAMPLE_FAKTUR_EXTRACTION,
-        pesan: 'Foto faktur berhasil dipindai dan diproses.',
+        metode: 'Gemini OCR (server)',
+        data,
+        pesan: res.pesan || 'Foto faktur berhasil dipindai oleh layanan OCR.',
+        mentah: res.data,
       };
     },
 

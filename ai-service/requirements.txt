@@ -5,5 +5,7 @@ pandas
 numpy
 scikit-learn
 joblib
+openpyxl
+matplotlib
 google-genai
 python-dotenv

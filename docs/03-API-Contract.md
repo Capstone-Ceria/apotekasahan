@@ -15,7 +15,7 @@
 
 ### Catatan Umum Integrasi
 
-- Seluruh komunikasi ke layanan AI (OCR maupun inferensi risiko) melalui gateway backend (`/api/v1/...`), kecuali apabila petugas memilih pengisian token AI sementara di sisi klien saat pembacaan berkas lokal.
+- Seluruh komunikasi ke layanan AI (OCR maupun inferensi risiko) melalui gateway backend (`/api/v1/...`). `GEMINI_API_KEY` hanya berada di server AI service dan tidak pernah dikirim ke browser atau diketik pengguna apotek.
 - Format tanggal request/response standar memakai `YYYY-MM-DD`, sedangkan field log aktivitas / audit turut menyertakan informasi jam (`YYYY-MM-DD HH:mm`).
 - Apabila layanan inferensi risiko belum merespons, batch tetap dapat diproses dengan `skor_risiko: null` dan `status_risiko: "belum_tersedia"`.
 
@@ -90,7 +90,7 @@ Content-Type: multipart/form-data
 | `401 Unauthorized` | Belum Login / Token Expired | Header Authorization kosong atau token tidak valid |
 | `403 Forbidden` | Dilarang Akses | Karyawan mencoba ubah pengaturan retur/tanggal acuan |
 | `404 Not Found` | Data Tidak Ditemukan | Batch ID atau Obat ID tidak ada di database |
-| `413 Payload Too Large` | Berkas Terlalu Besar | Foto faktur melebihi batas 5MB |
+| `413 Payload Too Large` | Berkas Terlalu Besar | Foto faktur melebihi batas OCR (default 12MB) |
 | `422 Unprocessable` | Logika Bisnis Gagal | Jumlah penyesuaian bernilai negatif |
 | `500 Server Error` | Gangguan Backend | Database down atau crash yang tidak tertangani |
 | `503 Service Unavailable`| Service AI Sibuk | Kuota Gemini habis / AI timeout (fallback manual aktif) |
@@ -166,66 +166,69 @@ Content-Type: multipart/form-data
 Ini adalah modul utama penerimaan obat. Mengakomodasi alur upload foto faktur, ekstraksi AI via Gemini, review koreksi manual, hingga penyimpanan ke database.
 
 ### 3.1 Upload & Ekstraksi Foto Faktur (AI Vision)
-* **Method & URL:** `POST /api/v1/faktur/ekstraksi`
-* **Akses:** Admin & Karyawan
-* **Content-Type:** `multipart/form-data`
-* **Deskripsi:** Menerima file foto faktur fisik/dummy, backend meneruskan ke layanan Gemini API untuk membaca data per baris.
+* **Method & URL:** `POST /api/v1/faktur/ekstrak` (alias kompatibilitas kontrak lama: `POST /api/v1/faktur/ekstraksi`)
+* **Akses:** Admin & Karyawan (wajib login, `Authorization: Bearer <JWT>`)
+* **Content-Type:** `application/json`
+* **Deskripsi:** Frontend mengirim berkas faktur sebagai base64 JSON. Backend meneruskannya ke FastAPI `POST /ocr-faktur` sebagai `multipart/form-data` field `file` dengan header `X-Internal-Secret`, lalu FastAPI memanggil Gemini memakai `GEMINI_API_KEY` server-side. Tidak ada fallback diam-diam ke data simulasi; kegagalan dikembalikan sebagai error yang jelas.
 
-**Form Data Params:**
-- `file_faktur`: File gambar (`image/jpeg`, `image/png`, `image/webp`). Maksimum 5MB.
+**Request Body:**
+```json
+{
+  "filename": "faktur.png",
+  "content_type": "image/png",
+  "data_base64": "<base64 tanpa prefix data:;base64,>"
+}
+```
+- `content_type` yang diterima: `image/jpeg`, `image/png`, `image/webp`, `application/pdf` (maksimal 12MB; jika kosong ditebak dari ekstensi `filename`).
 
 **Response 200 OK (Ekstraksi Berhasil):**
 ```json
 {
   "sukses": true,
-  "pesan": "Faktur berhasil diekstrak oleh sistem. Silakan periksa kembali sebelum menyimpan.",
+  "pesan": "Faktur berhasil diekstrak oleh AI.",
   "data": {
-    "nomor_faktur": "FAK-2026/10/089",
-    "distributor_id_terdeteksi": 3,
-    "nama_distributor_terdeteksi": "PBF Bina Farma Medan",
-    "tanggal_faktur": "2026-10-15",
-    "daftar_item": [
+    "nama_supplier": "PBF Anugrah Argon Medica",
+    "no_faktur": "FAK-2026/10/089-AAM",
+    "tanggal_faktur": "2026-10-18",
+    "tanggal_jatuh_tempo": null,
+    "total_faktur": 1260000,
+    "items": [
       {
         "nama_obat": "Amoxicillin 500mg",
-        "kode_obat_terpilih": "OBT-001",
-        "nomor_batch": "BMX2610A",
-        "tanggal_kedaluwarsa": "2027-10-01",
-        "jumlah": 50,
+        "no_batch": "AMX-2610-Z1",
+        "tanggal_expired": "2027-10-18",
+        "qty_masuk": 30,
         "satuan": "box",
-        "harga_beli_satuan": 42000.00
-      },
-      {
-        "nama_obat": "Paracetamol Sirup 60ml",
-        "kode_obat_terpilih": "OBT-014",
-        "nomor_batch": "PCT2608B",
-        "tanggal_kedaluwarsa": "2027-04-15",
-        "jumlah": 24,
-        "satuan": "botol",
-        "harga_beli_satuan": 18500.00
+        "harga_satuan": 42000,
+        "diskon_persen": 0,
+        "subtotal": 1260000
       }
     ]
-  }
+  },
+  "meta": { "filename": "faktur.png" }
 }
 ```
 
-**Response 400 Bad Request (Bukan Gambar / Rusak):**
-```json
-{
-  "sukses": false,
-  "pesan": "Berkas harus berupa gambar JPG/PNG dan berukuran di bawah 5MB",
-  "error_kode": "ERR_FILE_INVALID"
-}
-```
+**Response Error (semua `sukses: false`):**
 
-**Response 503 / 422 (Ekstraksi Gagal / Foto Terlalu Buram):**
+| HTTP | `error_kode` | Kapan terjadi |
+| :--- | :--- | :--- |
+| 400 | `ERR_VALIDASI` | Format bukan JPG/PNG/WEBP/PDF, base64 kosong/rusak, atau berkas kosong |
+| 401 | `AUTH_REQUIRED` | Belum login / token JWT tidak valid |
+| 413 | `ERR_VALIDASI` | Ukuran berkas melebihi batas |
+| 429 | `AI_KUOTA` | Kuota/rate limit Gemini habis (`RESOURCE_EXHAUSTED`); pengguna diarahkan coba lagi atau isi manual |
+| 502 | `AI_GAGAL` | Gemini mengembalikan kesalahan lain atau respons OCR tidak sesuai skema |
+| 503 | `AI_TIDAK_AKTIF` | `GEMINI_API_KEY` belum diisi di AI service |
+| 503 | `AI_AUTH` | `PREDIKSI_SECRET` backend tidak sama dengan `INTERNAL_SECRET` AI service |
+| 503 | `AI_TIDAK_TERHUBUNG` | Backend tidak bisa menghubungi AI service (`AI_SERVICE_URL`/`PREDIKSI_URL` salah atau layanan mati) |
+| 504 | `AI_TIMEOUT` | AI service melewati `OCR_TIMEOUT_MS` / Gemini timeout |
+
+Contoh:
 ```json
 {
   "sukses": false,
-  "pesan": "Teks pada foto faktur tidak terbaca dengan jelas. Silakan masukkan data secara manual melalui form yang tersedia.",
-  "error_kode": "ERR_OCR_UNREADABLE",
-  "data": {
-    "alihkan_ke_manual": true
-  }
+  "pesan": "Kuota atau batas laju Gemini API sedang habis. Coba lagi beberapa menit lagi atau isi faktur secara manual.",
+  "error_kode": "AI_KUOTA"
 }
 ```
 
@@ -766,7 +769,7 @@ Struktur JSON terstandarisasi yang berisi nomor faktur, distributor, dan array i
 Bagian ini merangkum titik data tambahan yang saat ini dipakai modul frontend (`api.js`, `fileTools.js`, dan halaman operasional terkait):
 
 ### 10.1 Impor Multi-Format, Batch Kustom & Opname Massal
-- `POST /api/v1/faktur/ekstraksi`: Mendukung unggah gambar, Excel/CSV, Word (`.docx`), PDF, TXT, dan JSON dengan dukungan header opsional `X-AI-Provider`, `X-AI-Model`, dan `X-AI-Key` bila dikonfigurasi pengguna.
+- `POST /api/v1/faktur/ekstrak` (alias `/faktur/ekstraksi`): foto/PDF diproses server-side melalui AI service (Gemini) dengan `x-internal-secret`; Excel/CSV/Word/TXT/JSON diparse lokal di frontend. Tidak ada token AI yang diketik dari browser.
 - `POST /api/v1/obat` (`wajibLogin`): Menambahkan master obat baru (`nama_obat`, `distributor_id` opsional, `kategori`, `satuan`, `harga_beli_ref`, `perlu_resep`, `stok_minimum`).
 - `POST /api/v1/batches` (`POST /api/v1/faktur/simpan-batch`): Menerima item dengan `obat_id` maupun item baru yang hanya membawa `nama_obat` (+ opsional `satuan`/`kategori`); backend mencocokkan nama obat (case-insensitive) atau otomatis membuat baris master obat baru dalam transaksi yang sama.
 - `POST /api/v1/penyesuaian-stok/massal`: Menerima daftar penyesuaian stok fisik hasil impor dokumen — memperbarui batch yang sudah ada berdasarkan `batch_id`/`nomor_batch`, atau otomatis membuat obat & batch awal baru jika baris membawa `nama_obat` dan `tanggal_kedaluwarsa` valid (`jumlah_diperbarui`, `jumlah_dibuat`).
