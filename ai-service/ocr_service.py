@@ -110,6 +110,7 @@ def extract_faktur_from_image(image_bytes: bytes, mime_type: str = "image/jpeg")
     2. Semua nominal uang (harga_satuan, subtotal, total_faktur) harus berupa angka murni tanpa simbol 'Rp', titik ribuan, atau koma desimal yang membingungkan.
     3. Ekstrak SEMUA baris obat yang ada di dalam tabel faktur, jangan ada yang terlewat.
     4. Jika suatu field tidak tertera atau tidak terbaca jelas di gambar, isi dengan null (jangan mengarang data).
+    5. Jika gambar bukan faktur pembelian (misalnya foto kartu stok atau catatan persediaan), jangan mengarang data faktur: kembalikan semua field header null dan items daftar kosong.
     """
 
     client = _buat_client()

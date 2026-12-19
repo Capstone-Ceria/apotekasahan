@@ -150,7 +150,38 @@ Model risiko (`ai-service/model_risk.joblib`) adalah **Random Forest** dengan 13
 | XGBoost (opsional, jika terpasang) | 0.5789 | 0.5238 | 0.6471 | 0.7143 | 0.7315 |
 | HistGradientBoosting (scikit-learn) | 0.5143 | 0.5000 | 0.5294 | 0.6964 | 0.7255 |
 
-Metrik lengkap, alasan pemilihan model, penanganan *class imbalance*, dan keterbatasan ada di [`ai-service/EVALUASI_MODEL.md`](ai-service/EVALUASI_MODEL.md). Angka pada README lama (F1 0,63 / ROC-AUC 0,87) berasal dari perhitungan yang masih mengandung *data leakage* dan sudah diganti.
+**Alasan pemilihan Random Forest:** ROC-AUC tertinggi di antara semua model ML (0,8205), F1 stabil (0,5714), hanya membutuhkan `scikit-learn` + `joblib` sehingga ringan di VPS, dan tetap memberi skor probabilitas 0–1 untuk prioritas tindakan (berbeda dari baseline aturan yang hanya biner). Metrik lengkap, alasan, dan keterbatasan ada di [`ai-service/EVALUASI_MODEL.md`](ai-service/EVALUASI_MODEL.md). Angka pada README lama (F1 0,63 / ROC-AUC 0,87) berasal dari perhitungan yang masih mengandung *data leakage* dan sudah diganti.
+
+**Keseimbangan kelas (class imbalance):** pada data cutoff ≤ 2026-10-31 terdapat 233 batch, 121 berisiko (51,9%); data latih 177 batch (104 berisiko, 58,8%) dan data uji 56 batch (17 berisiko, 30,4%). Ketidakseimbangan pada data latih ditangani dengan `class_weight="balanced"` pada Logistic Regression, Random Forest, dan HistGradientBoosting, serta `scale_pos_weight` pada XGBoost (di `ai-service/train_model.py`). Evaluasi tetap memakai F1, precision, recall, dan ROC-AUC agar kelas minoritas tidak tenggelam oleh accuracy.
+
+### Pengujian OCR Faktur
+
+Foto/PDF faktur diproses server-side: `Browser → Backend POST /api/v1/faktur/ekstrak → FastAPI POST /ocr-faktur (X-Internal-Secret) → Gemini`. Pengujian yang dapat dijalankan ulang:
+
+```bash
+# 12 tes unit/endpoint OCR tanpa kuota Gemini (mock)
+cd ai-service && python -m unittest discover -s tests -v
+
+# 8 tes proxy OCR backend (node:test)
+cd backend && node --test test/ocr.test.js
+```
+
+Hasil verifikasi lokal: `test_faktur.png` (PNG maupun PDF) terbaca lengkap — supplier `PT KIMIA FARMA TRADING (PBF)`, no faktur `INV-2026-00981`, total `310000`, 2 item (Paracetamol 500mg & Amoxicillin 500mg) dengan batch, ED, qty, dan harga; uji E2E backend → FastAPI → Gemini mengembalikan HTTP 200 `sukses: true`.
+
+## Sumber Data, Library & API
+
+Semua sumber yang dipakai proyek dan tautannya:
+
+| Kategori | Sumber | Penggunaan |
+| :--- | :--- | :--- |
+| Dataset | `ai-service/data-apotek-bersih.xlsx` — dataset sintetis buatan tim Data Science (lihat sheet `00_README` s.d. `03_kamus_data`), periode Nov 2025–Okt 2026 | Melatih model risiko, mengisi database, analitik dashboard |
+| Machine Learning | [scikit-learn](https://scikit-learn.org/stable/), [pandas](https://pandas.pydata.org/), [NumPy](https://numpy.org/), [joblib](https://joblib.readthedocs.io/), [matplotlib](https://matplotlib.org/), [openpyxl](https://openpyxl.readthedocs.io/) | Preprocessing, training/evaluasi model, grafik feature importance |
+| REST API | [FastAPI](https://fastapi.tiangolo.com/), [Uvicorn](https://www.uvicorn.org/), [Pydantic](https://docs.pydantic.dev/) | Serving model risiko & OCR (`/docs` Swagger) |
+| Generative AI | [Google Gen AI SDK (`google-genai`)](https://google.github.io/python-genai/) dan [Gemini API](https://ai.google.dev/gemini-api/docs) | Ekstraksi terstruktur foto/PDF faktur di `/ocr-faktur` |
+| Backend | [Node.js 22](https://nodejs.org/), [Express](https://expressjs.com/), [Joi](https://joi.dev/), [PostgreSQL](https://www.postgresql.org/) via [Supabase](https://supabase.com/docs) | API gateway, autentikasi JWT, database |
+| Frontend | [React 18](https://react.dev/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/), [lucide-react](https://lucide.dev/) | Antarmuka web SIMAAF |
+
+Semua library di atas berlisensi open source (MIT/BSD/Apache 2.0); dataset sintetis milik tim A26-CS114.
 
 ## Data
 

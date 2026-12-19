@@ -143,6 +143,16 @@ docker build -t apotek-ai .
 docker run -p 8002:8002 --env-file .env apotek-ai
 ```
 
+### Pengujian Otomatis
+```bash
+# 12 tes unit & endpoint OCR (mock Gemini, tanpa kuota)
+python -m unittest discover -s tests -v
+
+# Smoke test manual memakai foto faktur dummy (memanggil Gemini sungguhan)
+curl.exe -X POST http://127.0.0.1:8002/ocr-faktur -F "file=@test_faktur.png;type=image/png"
+```
+Tes memakai `tests/test_ocr.py`: memvalidasi parsing skema, pemetaan error Gemini (kuota/API key/timeout/skema), validasi MIME, fallback ekstensi, batas ukuran, `X-Internal-Secret`, dan kode HTTP `400/413/429/502/503/504`.
+
 ---
 
 ## 7. Struktur Folder `ai-service/`
@@ -154,6 +164,7 @@ ai-service/
 ├── features.py          # Satu sumber pipeline: 13 fitur, fitur turunan, label, time-based split
 ├── train_model.py       # Latih & bandingkan model, simpan model_risk.joblib + feature_importance.png
 ├── evaluasi_model.py    # Tulis laporan EVALUASI_MODEL.md dari pipeline yang sama
+├── tests/test_ocr.py    # 12 tes unit/endpoint OCR (mock Gemini)
 ├── model_risk.joblib    # Model terlatih (Random Forest) + metadata
 ├── EVALUASI_MODEL.md    # Laporan detail metrik evaluasi & keterbatasan model
 ├── requirements.txt     # Daftar dependensi Python
