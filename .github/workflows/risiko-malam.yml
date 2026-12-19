@@ -1,9 +1,12 @@
 name: Pembaruan Prediksi Risiko Malam
 
+# Jadwal otomatis dimatikan: backend di VPS sudah menjalankan pembaruan sendiri tiap 02:00 WIB
+# (JADWAL_RISIKO_AKTIF=true). Workflow ini tinggal untuk dipicu manual dari tab Actions.
+# Aktifkan lagi blok schedule hanya jika backend pindah ke hosting yang bisa tidur (mis. Render).
 on:
-  schedule:
-    # 19:00 UTC setiap hari = 02:00 WIB (Asia/Jakarta, UTC+7)
-    - cron: '0 19 * * *'
+  # schedule:
+  #   # 19:00 UTC setiap hari = 02:00 WIB (Asia/Jakarta, UTC+7)
+  #   - cron: '0 19 * * *'
   workflow_dispatch:
 
 concurrency:

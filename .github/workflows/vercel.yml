@@ -1,4 +1,7 @@
 name: Vercel Preview Deployment
+# Cadangan deploy frontend lewat GitHub Actions. Kalau project Vercel sudah tersambung
+# langsung ke repo (auto deploy dari Git), secret di bawah tidak perlu diisi dan
+# workflow ini otomatis dilewati tanpa menandai commit gagal.
 on:
   push:
     branches:
@@ -7,8 +10,23 @@ jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Cek secret Vercel
+        id: cek
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
+            echo "siap=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "siap=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Secret Vercel belum diisi, deploy lewat workflow ini dilewati."
+          fi
       - uses: actions/checkout@v3
+        if: steps.cek.outputs.siap == 'true'
       - name: Deploy to Vercel
+        if: steps.cek.outputs.siap == 'true'
         uses: amondnet/vercel-action@v25
         with:
           vercel-token: ${{ secrets.VERCEL_TOKEN }}
