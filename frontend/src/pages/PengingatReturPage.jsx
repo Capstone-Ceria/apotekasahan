@@ -40,6 +40,7 @@ export function PengingatReturPage({
   onNavigateToPenyesuaian,
   onDataChanged,
   initialSearch = '',
+  initialTab = 'retur',
   onClearInitialSearch,
 }) {
   const { user } = useAuth();
@@ -47,7 +48,7 @@ export function PengingatReturPage({
   const [distributors, setDistributors] = useState([]);
   const [apotekProfile, setApotekProfile] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('retur');
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [viewMode, setViewMode] = useState(() =>
     typeof window !== 'undefined' && window.innerWidth < 768 ? 'cards' : 'table'
   );
@@ -66,6 +67,11 @@ export function PengingatReturPage({
 
   // loadPengingat tidak menampilkan spinner bila data sudah ada
   useCacheRefresh(() => loadPengingat(), ['/pengingat', '/batches', '/distributor']);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+    setSelectedBatchIds([]);
+  }, [initialTab]);
 
   useEffect(() => {
     if (!initialSearch) return;

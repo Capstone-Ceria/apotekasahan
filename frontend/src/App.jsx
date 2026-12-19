@@ -32,6 +32,8 @@ function MainApp() {
   const [privacyEpoch, setPrivacyEpoch] = useState(0);
   const [preselectedBatch, setPreselectedBatch] = useState(null);
   const [focusedQuery, setFocusedQuery] = useState('');
+  const [pengingatInitialTab, setPengingatInitialTab] = useState('retur');
+  const [laporanInitialOutgoingFilters, setLaporanInitialOutgoingFilters] = useState(null);
   const [logoUrl, setLogoUrl] = useState(() => {
     const saved = localStorage.getItem('simaaf_logo_url') || '';
     return saved.startsWith('/logo-') ? '' : saved;
@@ -155,17 +157,23 @@ function MainApp() {
     setActivePage('penyesuaian');
   };
 
-  const handleNavigateMenu = (pageId, query = '') => {
+  const handleNavigateMenu = (pageId, query = '', pengingatTab = 'retur') => {
     if (!isAdmin && pageId === 'dashboard') {
       pageId = 'inventori';
     }
     setFocusedQuery(typeof query === 'string' ? query : '');
+    if (pageId === 'pengingat') setPengingatInitialTab(pengingatTab);
     if (pageId === homePage) {
       setPageHistory([]);
     } else if (pageId !== currentPage) {
       setPageHistory((prev) => [...prev.slice(-19), currentPage]);
     }
     setActivePage(pageId);
+  };
+
+  const handleNavigateToLaporan = (filters) => {
+    setLaporanInitialOutgoingFilters(filters);
+    handleNavigateMenu('laporan');
   };
 
   const handleNavigateBack = () => {
@@ -210,7 +218,11 @@ function MainApp() {
     >
       <div key={`${currentPage}-${refreshEpoch}`} data-privacy-epoch={privacyEpoch}>
       {currentPage === 'dashboard' && isAdmin && (
-        <DashboardAnalitikPage tanggalAcuan={tanggalAcuan} />
+        <DashboardAnalitikPage
+          tanggalAcuan={tanggalAcuan}
+          onNavigateToPengingat={(tab) => handleNavigateMenu('pengingat', '', tab)}
+          onNavigateToLaporan={handleNavigateToLaporan}
+        />
       )}
 
       {currentPage === 'faktur' && (
@@ -236,6 +248,7 @@ function MainApp() {
       {currentPage === 'pengingat' && (
         <PengingatReturPage
           initialSearch={focusedQuery}
+          initialTab={pengingatInitialTab}
           onClearInitialSearch={() => setFocusedQuery('')}
           onNavigateToPenyesuaian={handleSelectBatchForAdjustment}
           onDataChanged={refreshBadgeAndSettings}
@@ -255,6 +268,8 @@ function MainApp() {
 
       {currentPage === 'laporan' && (
         <LaporanAuditPage
+          initialOutgoingFilters={laporanInitialOutgoingFilters}
+          onInitialOutgoingFiltersApplied={() => setLaporanInitialOutgoingFilters(null)}
           onNavigateToOpname={() => handleNavigateMenu('penyesuaian')}
         />
       )}
