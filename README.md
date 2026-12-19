@@ -37,18 +37,16 @@ Frontend  React 18 + Vite + Tailwind CSS ............ Vercel
    ▼
 Backend   Node.js 22 + Express + Joi ................ Render
    │                         │
-   │ HTTP (PREDIKSI_URL /    │ SQL (pg, connection pool)
-   │  AI_SERVICE_URL)        │
+   │ HTTP (PREDIKSI_URL)     │ SQL (pg, connection pool)
    ▼                         ▼
 AI Service FastAPI        Database PostgreSQL ......... Supabase
  ├─ /predict-risk (scikit-learn)
- ├─ /predict-risk/batch (scikit-learn)
- └─ /ocr-faktur (Gemini, GEMINI_API_KEY server-side)
+ └─ ekstraksi faktur (Gemini)
 
 GitHub Actions ── setiap malam ──► POST /api/v1/risiko/hitung-ulang-malam
 ```
 
-Frontend **tidak** memanggil AI service atau database secara langsung. Semua akses lewat backend Express — termasuk unggah foto faktur (`POST /api/v1/faktur/ekstrak`) yang diteruskan backend ke FastAPI `/ocr-faktur` dengan `X-Internal-Secret`. Tidak ada token AI yang diketik pengguna di browser.
+Frontend **tidak** memanggil AI service atau database secara langsung. Semua akses lewat backend Express.
 
 ## Struktur Repositori
 
@@ -88,12 +86,11 @@ npm test                    # menjalankan seluruh tes
 cd ai-service
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python train_model.py        # latih ulang & tulis model_risk.joblib + feature_importance.png
-python evaluasi_model.py     # tulis ulang EVALUASI_MODEL.md dari pipeline yang sama
+python train_model.py        # hanya jika model_risk.joblib belum ada
 uvicorn main:app --port 8002
 ```
 
-Isi `GEMINI_API_KEY` dan (opsional) `INTERNAL_SECRET` di `ai-service/.env`. Lalu set di `backend/.env`: `PREDIKSI_MODE=http`, `AI_SERVICE_URL=http://127.0.0.1:8002` (fallback `PREDIKSI_URL`), dan `PREDIKSI_SECRET` sama dengan `INTERNAL_SECRET`.
+Lalu set `PREDIKSI_MODE=http` dan `PREDIKSI_URL=http://127.0.0.1:8002` di `backend/.env`.
 
 ### 3. Frontend
 
@@ -116,18 +113,14 @@ Nilai rahasia **hanya** diisi di `.env` lokal, dashboard Render/Vercel, atau Git
 | `JWT_EXPIRES_IN` | backend | Default `12h` |
 | `CORS_ORIGIN` | backend | Daftar origin dipisah koma, misal `https://demosimaaf.web.id`. Varian `www.` otomatis ikut diizinkan. Kosong = semua request browser ditolak |
 | `PREDIKSI_MODE` | backend | `http`, `stub`, atau `mati` |
-| `PREDIKSI_URL` / `PREDIKSI_SECRET` | backend | Alamat dan kunci AI service untuk prediksi risiko |
-| `AI_SERVICE_URL` | backend (dan GitHub Secrets) | Alamat AI service untuk OCR faktur + warm-up workflow risiko malam (fallback ke `PREDIKSI_URL`) |
-| `OCR_TIMEOUT_MS` | backend | Timeout panggilan OCR dari backend ke AI service (default `60000`) |
-| `GEMINI_API_KEY` | ai-service | Kunci Gemini **server-side** untuk OCR faktur; jangan pernah dikirim ke browser |
-| `GEMINI_MODEL` | ai-service | Default `gemini-2.5-flash`; opsional `GEMINI_TIMEOUT_MS` (default `45000`) |
-| `CORS_ORIGINS` / `MAX_OCR_BYTES` | ai-service | Opsional: origin CORS dipisah koma (default `*`) dan batas ukuran berkas OCR (default 12MB) |
+| `PREDIKSI_URL` / `PREDIKSI_SECRET` | backend | Alamat dan kunci AI service |
 | `CRON_SECRET` | backend + GitHub Secrets | Pengaman endpoint job risiko malam |
 | `SEED_ADMIN_PASSWORD` / `SEED_KARYAWAN_PASSWORD` | backend | Password akun awal saat migrasi. Wajib, minimal 8 karakter, bukan password demo. Akun lama bisa diganti lewat `PASSWORD_BARU=... npm run db:ganti-password -- <email>` |
 | `IZINKAN_HEADER_PERAN` | backend | Hanya untuk uji lokal. Server menolak start bila `true` saat `DATABASE_URL` terisi |
 | `VITE_API_BASE_URL` | frontend | URL backend + `/api/v1` |
-| `VITE_USE_MOCK` | frontend | `false` untuk produksi (label `Data Simulasi` dan mode mock ikut nonaktif) |
+| `VITE_USE_MOCK` | frontend | `false` untuk produksi |
 | `BACKEND_API_URL` | GitHub Secrets | Dipakai workflow `risiko-malam.yml` (pukul 02:00 WIB) |
+| `AI_SERVICE_URL` | GitHub Secrets (opsional) | Dipakai workflow `risiko-malam.yml` untuk warm-up FastAPI Render sebelum inferensi massal |
 | `INTERNAL_SECRET` | ai-service (opsional) | Jika diisi, harus sama dengan `PREDIKSI_SECRET` backend pada header `X-Internal-Secret` |
 
 ## Deploy
@@ -138,51 +131,6 @@ Nilai rahasia **hanya** diisi di `.env` lokal, dashboard Render/Vercel, atau Git
 | Backend | Render (Web Service) | Root `backend`, build `npm install`, start `npm start`. Isi env di atas. |
 | AI Service | Render (Web Service) | Root `ai-service`, start `uvicorn main:app --host 0.0.0.0 --port $PORT`. |
 | Database | Supabase | Migrasi lewat `npm run db:migrate:supabase`. RLS aktif tanpa policy publik. |
-
-## Model AI & Metrik Evaluasi
-
-Model risiko (`ai-service/model_risk.joblib`) adalah **Random Forest** dengan 13 fitur yang sama persis dengan kontrak `ai-service/main.py::_bangun_baris`. Evaluasi memakai *time-based split* (latih cutoff ≤ 2026-07-31, uji 2026-08-01 s.d. 2026-10-31) setelah perbaikan *temporal leakage* pada `rata_rata_penjualan_harian` (hanya penjualan normal sebelum `tgl_masuk`).
-
-| Model (data uji 56 batch) | F1-Score | Precision | Recall | Accuracy | ROC-AUC |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Aturan Sederhana (Baseline) | 0.4375 | 0.2979 | 0.8235 | 0.3571 | - |
-| **Random Forest (dipilih)** | **0.5714** | **0.5556** | **0.5882** | **0.7321** | **0.8205** |
-| Logistic Regression | 0.5517 | 0.6667 | 0.4706 | 0.7679 | 0.7496 |
-| XGBoost (opsional, jika terpasang) | 0.5789 | 0.5238 | 0.6471 | 0.7143 | 0.7315 |
-| HistGradientBoosting (scikit-learn) | 0.5143 | 0.5000 | 0.5294 | 0.6964 | 0.7255 |
-
-**Alasan pemilihan Random Forest:** ROC-AUC tertinggi di antara semua model ML (0,8205), F1 stabil (0,5714), hanya membutuhkan `scikit-learn` + `joblib` sehingga ringan di VPS, dan tetap memberi skor probabilitas 0–1 untuk prioritas tindakan (berbeda dari baseline aturan yang hanya biner). Metrik lengkap, alasan, dan keterbatasan ada di [`ai-service/EVALUASI_MODEL.md`](ai-service/EVALUASI_MODEL.md). Angka pada README lama (F1 0,63 / ROC-AUC 0,87) berasal dari perhitungan yang masih mengandung *data leakage* dan sudah diganti.
-
-**Keseimbangan kelas (class imbalance):** pada data cutoff ≤ 2026-10-31 terdapat 233 batch, 121 berisiko (51,9%); data latih 177 batch (104 berisiko, 58,8%) dan data uji 56 batch (17 berisiko, 30,4%). Ketidakseimbangan pada data latih ditangani dengan `class_weight="balanced"` pada Logistic Regression, Random Forest, dan HistGradientBoosting, serta `scale_pos_weight` pada XGBoost (di `ai-service/train_model.py`). Evaluasi tetap memakai F1, precision, recall, dan ROC-AUC agar kelas minoritas tidak tenggelam oleh accuracy.
-
-### Pengujian OCR Faktur
-
-Foto/PDF faktur diproses server-side: `Browser → Backend POST /api/v1/faktur/ekstrak → FastAPI POST /ocr-faktur (X-Internal-Secret) → Gemini`. Pengujian yang dapat dijalankan ulang:
-
-```bash
-# 12 tes unit/endpoint OCR tanpa kuota Gemini (mock)
-cd ai-service && python -m unittest discover -s tests -v
-
-# 8 tes proxy OCR backend (node:test)
-cd backend && node --test test/ocr.test.js
-```
-
-Hasil verifikasi lokal: `test_faktur.png` (PNG maupun PDF) terbaca lengkap — supplier `PT KIMIA FARMA TRADING (PBF)`, no faktur `INV-2026-00981`, total `310000`, 2 item (Paracetamol 500mg & Amoxicillin 500mg) dengan batch, ED, qty, dan harga; uji E2E backend → FastAPI → Gemini mengembalikan HTTP 200 `sukses: true`.
-
-## Sumber Data, Library & API
-
-Semua sumber yang dipakai proyek dan tautannya:
-
-| Kategori | Sumber | Penggunaan |
-| :--- | :--- | :--- |
-| Dataset | `ai-service/data-apotek-bersih.xlsx` — dataset sintetis buatan tim Data Science (lihat sheet `00_README` s.d. `03_kamus_data`), periode Nov 2025–Okt 2026 | Melatih model risiko, mengisi database, analitik dashboard |
-| Machine Learning | [scikit-learn](https://scikit-learn.org/stable/), [pandas](https://pandas.pydata.org/), [NumPy](https://numpy.org/), [joblib](https://joblib.readthedocs.io/), [matplotlib](https://matplotlib.org/), [openpyxl](https://openpyxl.readthedocs.io/) | Preprocessing, training/evaluasi model, grafik feature importance |
-| REST API | [FastAPI](https://fastapi.tiangolo.com/), [Uvicorn](https://www.uvicorn.org/), [Pydantic](https://docs.pydantic.dev/) | Serving model risiko & OCR (`/docs` Swagger) |
-| Generative AI | [Google Gen AI SDK (`google-genai`)](https://google.github.io/python-genai/) dan [Gemini API](https://ai.google.dev/gemini-api/docs) | Ekstraksi terstruktur foto/PDF faktur di `/ocr-faktur` |
-| Backend | [Node.js 22](https://nodejs.org/), [Express](https://expressjs.com/), [Joi](https://joi.dev/), [PostgreSQL](https://www.postgresql.org/) via [Supabase](https://supabase.com/docs) | API gateway, autentikasi JWT, database |
-| Frontend | [React 18](https://react.dev/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/), [lucide-react](https://lucide.dev/) | Antarmuka web SIMAAF |
-
-Semua library di atas berlisensi open source (MIT/BSD/Apache 2.0); dataset sintetis milik tim A26-CS114.
 
 ## Data
 

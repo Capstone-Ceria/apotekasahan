@@ -6,7 +6,6 @@ const { buatRouterBisnis, authDefault } = require('./bisnis/http/router');
 const { buatMiddlewareAuth } = require('./auth');
 const { buatRouterAuth } = require('./routes/auth');
 const { buatRouterMaster } = require('./routes/master');
-const { buatRouterOcr } = require('./routes/ocr');
 const { buatCacheGet } = require('./middleware/cacheGet');
 
 const gagal = (res, status, pesan, error_kode) => res.status(status).json({ sukses: false, pesan, error_kode });
@@ -27,11 +26,6 @@ function buatApp({
   asalCors = [],
   izinkanHeaderPeran = false,
   cacheOpsi = {},
-  ocrBaseUrl,
-  ocrSecret,
-  ocrTimeoutMs,
-  ocrMaxBytes,
-  ocrFetchFn,
   logger = console,
 } = {}) {
   if (!bisnis) throw new Error('bisnis wajib diisi');
@@ -45,9 +39,6 @@ function buatApp({
     origin: asalCors.length ? asalCors : false,
     exposedHeaders: ['X-Cache', 'X-Cache-Age'],
   }));
-  // Unggah foto/PDF faktur dikirim sebagai base64 JSON; beri limit lebih besar
-  // khusus untuk endpoint OCR, endpoint lain tetap 2mb.
-  app.use(['/api/v1/faktur/ekstrak', '/api/v1/faktur/ekstraksi'], express.json({ limit: '20mb' }));
   app.use(express.json({ limit: '2mb' }));
 
   // Header X-Peran hanya untuk uji lokal bila diizinkan secara eksplisit
@@ -74,16 +65,6 @@ function buatApp({
   if (repoEfektif) {
     api.use(buatRouterMaster({ repo: repoEfektif, bisnis, auth: authEfektif }));
   }
-  api.use(
-    buatRouterOcr({
-      auth: authEfektif,
-      baseUrl: ocrBaseUrl ?? (process.env.AI_SERVICE_URL || process.env.PREDIKSI_URL || ''),
-      secret: ocrSecret ?? process.env.PREDIKSI_SECRET,
-      timeoutMs: ocrTimeoutMs ?? (Number(process.env.OCR_TIMEOUT_MS) || 60000),
-      maxBytes: ocrMaxBytes,
-      ...(ocrFetchFn ? { fetchFn: ocrFetchFn } : {}),
-    })
-  );
   api.use(buatRouterBisnis({ bisnis, auth: authEfektif, cronSecret }));
 
   app.use('/api/v1', api);

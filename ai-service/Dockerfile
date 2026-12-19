@@ -9,7 +9,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-COPY main.py ocr_service.py model_risk.joblib ./
+COPY main.py model_risk.joblib ./
 
 RUN useradd --create-home appuser
 USER appuser

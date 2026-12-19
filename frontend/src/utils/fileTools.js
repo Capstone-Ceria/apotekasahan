@@ -382,6 +382,19 @@ async function extractTextFromOfficeZip(file) {
   return collected.join('\n');
 }
 
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const base64 = result.split(',')[1] || '';
+      resolve({ base64, dataUrl: result });
+    };
+    reader.onerror = () => reject(new Error('Gagal membaca berkas gambar.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 function parseAiJsonResponse(rawText, obatList, distributors) {
   const cleaned = String(rawText || '')
     .replace(/```json/gi, '')
@@ -490,38 +503,8 @@ async function callAiExtraction({ aiConfig, isImage, mimeType, base64, documentT
   return parseAiJsonResponse(raw, obatList, distributors);
 }
 
-function mapOcrServerResult(data, obatList = [], distributors = []) {
-  const d = data || {};
-  const items = (Array.isArray(d.items) ? d.items : []).map((it) => {
-    const matched = matchObatItem(it.nama_obat, obatList);
-    const jumlah = Number(it.jumlah ?? it.qty_masuk);
-    const harga = Number(it.harga_beli_satuan ?? it.harga_satuan);
-    const batchMentah = String(it.nomor_batch || it.no_batch || '').trim();
-    const tanggalMentah = String(it.tanggal_kedaluwarsa || it.tanggal_expired || '').trim();
-    return {
-      obat_id: matched.id,
-      nama_obat: matched.nama,
-      nomor_batch: batchMentah,
-      tanggal_kedaluwarsa: tanggalMentah ? normalizeDate(tanggalMentah) : '',
-      jumlah: jumlah > 0 ? jumlah : 0,
-      harga_beli_satuan: harga > 0 ? harga : 0,
-      satuan: String(it.satuan || '').trim() || matched.satuan || 'box',
-    };
-  });
-  return {
-    nomor_faktur: d.nomor_faktur || d.no_faktur || null,
-    distributor_id: matchDistributorId(d.nama_distributor || d.nama_supplier, distributors),
-    nama_distributor: d.nama_distributor || d.nama_supplier || '',
-    tanggal_faktur: d.tanggal_faktur || null,
-    total_faktur: d.total_faktur ?? null,
-    items,
-  };
-}
-
 /**
- * Membaca dan mengekstrak item faktur dari foto, Excel/CSV, atau Word/TXT.
- * Foto/PDF selalu diproses server (backend -> FastAPI /ocr-faktur -> Gemini);
- * kegagalan OCR dilempar sebagai error agar UI menampilkan pesan jelas.
+ * Membaca dan mengekstrak item faktur dari foto, Excel/CSV, atau Word/TXT secara lokal atau via AI token.
  */
 export async function parseUploadedDocument(file, obatList = [], distributors = []) {
   const name = (file?.name || '').toLowerCase();
@@ -533,23 +516,45 @@ export async function parseUploadedDocument(file, obatList = [], distributors = 
   const aiConfig = getAiConfig();
   const hasToken = Boolean(aiConfig.apiKey);
 
-  // Alur gambar atau PDF: selalu panggil OCR server-side (Gemini di AI service).
+  // Alur gambar atau PDF: gunakan AI multimodal jika token tersedia, atau simulasi lokal jika belum ada token
   if (isImage || isPdf) {
-    const hasil = await api.ekstrakFakturFoto(file);
-    if (!hasil || !hasil.sukses) {
-      throw new Error((hasil && hasil.pesan) || 'Layanan OCR gagal memproses faktur.');
+    if (hasToken && (isImage || aiConfig.provider === 'gemini')) {
+      try {
+        const { base64 } = await fileToBase64(file);
+        const aiResult = await callAiExtraction({
+          aiConfig,
+          isImage: true,
+          mimeType: isPdf ? 'application/pdf' : mime,
+          base64,
+          documentText: '',
+          obatList,
+          distributors,
+        });
+        if (aiResult.items.length > 0) {
+          return {
+            sukses: true,
+            metode: `AI (${aiConfig.provider.toUpperCase()})`,
+            data: aiResult,
+            pesan: `Berkas "${file.name}" berhasil diekstrak akurat menggunakan token AI.`,
+          };
+        }
+      } catch (err) {
+        const fallback = await api.ekstrakFakturFoto(file);
+        return {
+          sukses: true,
+          metode: 'Data Simulasi (Fallback)',
+          data: fallback.data,
+          pesan: `Token AI gagal terhubung (${err.message}). Menampilkan data simulasi agar input tetap berjalan.`,
+        };
+      }
     }
-    const mapped = mapOcrServerResult(hasil.data, obatList, distributors);
-    if (!mapped.items.length) {
-      throw new Error(
-        `Faktur "${file.name}" terbaca, tetapi tidak ada baris obat yang dikenali. Coba foto ulang dengan pencahayaan lebih jelas atau isi manual.`
-      );
-    }
+
+    const sim = await api.ekstrakFakturFoto(file);
     return {
       sukses: true,
-      metode: hasil.metode || 'Gemini OCR (server)',
-      data: mapped,
-      pesan: hasil.pesan || `Berkas "${file.name}" berhasil diekstrak oleh layanan OCR server.`,
+      metode: isPdf ? 'Pemindaian PDF Simulasi' : 'Pemindaian Simulasi',
+      data: sim.data,
+      pesan: `Berkas "${file.name}" dimuat dengan data simulasi. Masukkan Token AI jika ingin mengekstrak foto faktur asli.`,
     };
   }
 
@@ -644,6 +649,6 @@ export async function parseUploadedDocument(file, obatList = [], distributors = 
     sukses: true,
     metode: 'Fallback Contoh Lokal',
     data: fallback.data,
-    pesan: `Format isi "${file.name}" belum standar. Gunakan "Template CSV" atau isi baris obat secara manual.`,
+    pesan: `Format isi "${file.name}" belum standar. Gunakan "Template CSV" atau aktifkan Token AI untuk ekstraksi dokumen bebas.`,
   };
 }

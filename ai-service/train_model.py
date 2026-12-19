@@ -1,206 +1,228 @@
-"""Training Pipeline: Prediksi Risiko Kedaluwarsa Batch Obat (Apotek Asahan Farma).
-
-Pipeline bersama ada di `features.py` (fitur, label, time-based split) sehingga
-hasil latih dan laporan evaluasi selalu sinkron. Kontrak 13 fitur yang
-dihasilkan modul ini harus sama dengan `main.py::_bangun_baris`.
+"""
+Training Pipeline: Prediksi Risiko Kedaluwarsa Batch Obat (Apotek Asahan Farma)
+Catatan: Menggunakan data sintetis (data-apotek-bersih.xlsx) yang disiapkan tim Data Science.
 """
 
 import os
-
 import joblib
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import pandas as pd
-from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import (
-    accuracy_score,
-    confusion_matrix,
-    f1_score,
-    precision_score,
-    recall_score,
-    roc_auc_score,
-)
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
+import numpy as np
+import matplotlib.pyplot as plt
 
-from features import (
-    ALL_FEATURES,
-    CAT_FEATURES,
-    DATA_CANDIDATES,
-    NUM_FEATURES,
-    SIM_END,
-    TRAIN_END,
-    TEST_START,
-    fitur_dan_target,
-    ringkasan_data,
-    siapkan_dataset,
-    split_berdasarkan_waktu,
+from sklearn.model_selection import train_test_split
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.pipeline import Pipeline
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier, HistGradientBoostingClassifier
+from sklearn.metrics import (
+    classification_report,
+    confusion_matrix,
+    roc_auc_score,
+    f1_score,
+    recall_score,
+    precision_score,
 )
 
 try:
     from xgboost import XGBClassifier
-
     HAS_XGBOOST = True
-except ImportError:  # pragma: no cover - xgboost opsional
+except ImportError:
     HAS_XGBOOST = False
-
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_PATH = next((p for p in DATA_CANDIDATES if p.exists()), DATA_CANDIDATES[0])
-MODEL_OUTPUT_PATH = os.path.join(BASE_DIR, "model_risk.joblib")
-CHART_OUTPUT_PATH = os.path.join(BASE_DIR, "feature_importance.png")
-
-BASELINE_NAME = "Aturan Sederhana (Baseline)"
+    print("[INFO] xgboost belum terinstal. Menggunakan HistGradientBoostingClassifier sebagai pengganti.")
 
 
-def buat_preprocessor(scale_numerik: bool) -> ColumnTransformer:
-    return ColumnTransformer(
+DATA_PATH = "data-apotek-bersih.xlsx"
+MODEL_OUTPUT_PATH = "model_risk.joblib"
+CHART_OUTPUT_PATH = "feature_importance.png"
+
+
+def load_and_prepare_data(filepath: str):
+    if not os.path.exists(filepath):
+        raise FileNotFoundError(
+            f"File '{filepath}' tidak ditemukan. Letakkan di folder yang sama dengan train_model.py."
+        )
+
+    obat = pd.read_excel(filepath, sheet_name="04_obat")
+    dist = pd.read_excel(filepath, sheet_name="05_distributor")
+    batch = pd.read_excel(filepath, sheet_name="06_batch")
+    tx = pd.read_excel(filepath, sheet_name="07_transaksi_keluar")
+
+    # 1. Buat Target Label (is_risk = 1 jika pernah kedaluwarsa, diretur, atau kedaluwarsa_tersisa)
+    exp_batches = set(tx[tx["jenis"] == "kedaluwarsa"]["batch_id"])
+    ret_batches = set(tx[tx["jenis"] == "retur"]["batch_id"])
+    rem_exp_batches = set(batch[batch["status_akhir"] == "kedaluwarsa_tersisa"]["batch_id"])
+    risk_batches = exp_batches | ret_batches | rem_exp_batches
+
+    # 2. Filter hanya produk yang memiliki tanggal kedaluwarsa (tanpa_exp == False)
+    #    Hindari 9 kolom dilarang_jadi_fitur (pencegahan data leakage)
+    df = batch[batch["tanpa_exp"] == False].copy()
+    df = df.merge(
+        obat[["obat_id", "kategori", "satuan", "perlu_resep"]],
+        on="obat_id",
+        how="left",
+    )
+    df = df.merge(
+        dist[["dist_id", "diskon_umum_persen"]],
+        on="dist_id",
+        how="left",
+    )
+
+    # 3. Hitung rata-rata penjualan harian normal (umum & resep) per obat
+    sales_tx = tx[tx["jenis"].isin(["umum", "resep"])].copy()
+    total_days = (tx["tanggal"].max() - tx["tanggal"].min()).days + 1
+    obat_sales = sales_tx.groupby("obat_id")["jumlah"].sum().reset_index()
+    obat_sales["rata_rata_penjualan_harian"] = obat_sales["jumlah"] / total_days
+    df = df.merge(
+        obat_sales[["obat_id", "rata_rata_penjualan_harian"]],
+        on="obat_id",
+        how="left",
+    )
+    df["rata_rata_penjualan_harian"] = df["rata_rata_penjualan_harian"].fillna(0.0)
+
+    # 4. Feature Engineering berbasis domain apotek
+    df["estimasi_hari_habis"] = df["qty_masuk"] / (df["rata_rata_penjualan_harian"] + 0.01)
+    df["rasio_habis_vs_exp"] = df["estimasi_hari_habis"] / (df["umur_exp_hari_saat_masuk"] + 1.0)
+    df["umur_efektif_retur_hari"] = df["umur_exp_hari_saat_masuk"] - (df["aturan_retur_bulan"] * 30)
+
+    df["boleh_retur"] = df["boleh_retur"].astype(int)
+    df["perlu_resep"] = df["perlu_resep"].astype(int)
+    df["is_risk"] = df["batch_id"].isin(risk_batches).astype(int)
+
+    num_features = [
+        "qty_masuk",
+        "harga",
+        "nilai_masuk",
+        "umur_exp_hari_saat_masuk",
+        "aturan_retur_bulan",
+        "umur_efektif_retur_hari",
+        "rata_rata_penjualan_harian",
+        "estimasi_hari_habis",
+        "rasio_habis_vs_exp",
+        "boleh_retur",
+        "perlu_resep",
+    ]
+    cat_features = ["kategori", "satuan"]
+
+    X = df[num_features + cat_features]
+    y = df["is_risk"]
+    return X, y, num_features, cat_features
+
+
+def train_and_evaluate():
+    X, y, num_features, cat_features = load_and_prepare_data(DATA_PATH)
+    print(f"Total batch ber-ED: {len(X)} | Berisiko (1): {y.sum()} ({y.mean()*100:.2f}%)")
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=42, stratify=y
+    )
+
+    prep_tree = ColumnTransformer(
         transformers=[
-            ("num", StandardScaler() if scale_numerik else "passthrough", NUM_FEATURES),
-            ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), CAT_FEATURES),
+            ("num", "passthrough", num_features),
+            ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), cat_features),
+        ]
+    )
+    prep_lr = ColumnTransformer(
+        transformers=[
+            ("num", StandardScaler(), num_features),
+            ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), cat_features),
         ]
     )
 
-
-def buat_model(y_train):
-    """Kandidat model dengan penanganan class imbalance yang eksplisit."""
-    negatif = int((y_train == 0).sum())
-    positif = int((y_train == 1).sum())
-    scale_pos_weight = negatif / max(positif, 1)
+    neg_count = (y_train == 0).sum()
+    pos_count = (y_train == 1).sum()
+    scale_pos_weight = neg_count / pos_count
 
     models = {
-        "Logistic Regression": Pipeline(
-            [
-                ("prep", buat_preprocessor(scale_numerik=True)),
-                (
-                    "clf",
-                    LogisticRegression(class_weight="balanced", max_iter=1000, random_state=42),
-                ),
-            ]
-        ),
-        "Random Forest": Pipeline(
-            [
-                ("prep", buat_preprocessor(scale_numerik=False)),
-                (
-                    "clf",
-                    RandomForestClassifier(
-                        n_estimators=200,
-                        max_depth=8,
-                        min_samples_leaf=3,
-                        class_weight="balanced",
-                        random_state=42,
-                    ),
-                ),
-            ]
-        ),
-        "HistGradientBoosting (scikit-learn)": Pipeline(
-            [
-                ("prep", buat_preprocessor(scale_numerik=False)),
-                (
-                    "clf",
-                    HistGradientBoostingClassifier(
-                        max_iter=200,
-                        max_depth=4,
-                        learning_rate=0.05,
-                        class_weight="balanced",
-                        random_state=42,
-                    ),
-                ),
-            ]
-        ),
+        "Logistic Regression (Baseline)": Pipeline([
+            ("prep", prep_lr),
+            ("clf", LogisticRegression(class_weight="balanced", max_iter=1000, random_state=42)),
+        ]),
+        "Random Forest": Pipeline([
+            ("prep", prep_tree),
+            ("clf", RandomForestClassifier(
+                n_estimators=200,
+                max_depth=8,
+                min_samples_leaf=3,
+                class_weight="balanced",
+                random_state=42,
+            )),
+        ]),
     }
 
     if HAS_XGBOOST:
-        models["XGBoost"] = Pipeline(
-            [
-                ("prep", buat_preprocessor(scale_numerik=False)),
-                (
-                    "clf",
-                    XGBClassifier(
-                        n_estimators=200,
-                        max_depth=4,
-                        learning_rate=0.05,
-                        scale_pos_weight=scale_pos_weight,
-                        eval_metric="logloss",
-                        random_state=42,
-                    ),
-                ),
-            ]
-        )
+        models["XGBoost"] = Pipeline([
+            ("prep", prep_tree),
+            ("clf", XGBClassifier(
+                n_estimators=200,
+                max_depth=4,
+                learning_rate=0.05,
+                scale_pos_weight=scale_pos_weight,
+                eval_metric="logloss",
+                random_state=42,
+            )),
+        ])
+    else:
+        models["HistGradientBoosting"] = Pipeline([
+            ("prep", prep_tree),
+            ("clf", HistGradientBoostingClassifier(
+                max_iter=200,
+                max_depth=4,
+                learning_rate=0.05,
+                class_weight="balanced",
+                random_state=42,
+            )),
+        ])
 
-    return models
+    results = []
+    trained_pipes = {}
 
-
-def metrik_ringkas(nama, y_true, y_pred, y_prob=None):
-    tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
-    return {
-        "Model": nama,
-        "F1-Score": round(f1_score(y_true, y_pred, zero_division=0), 4),
-        "Precision": round(precision_score(y_true, y_pred, zero_division=0), 4),
-        "Recall": round(recall_score(y_true, y_pred, zero_division=0), 4),
-        "Accuracy": round(accuracy_score(y_true, y_pred), 4),
-        "ROC-AUC": round(roc_auc_score(y_true, y_prob), 4) if y_prob is not None else "-",
-        "TN": int(tn),
-        "FP": int(fp),
-        "FN": int(fn),
-        "TP": int(tp),
-    }
-
-
-def jalankan_perbandingan(path=DATA_PATH):
-    """Latih & evaluasi semua kandidat pada split waktu yang sama.
-
-    Dipakai oleh `train_model.py` (menyimpan model + grafik) dan
-    `evaluasi_model.py` (menulis laporan) supaya metriknya identik.
-    """
-    df = siapkan_dataset(path)
-    latih, uji = split_berdasarkan_waktu(df)
-    X_train, y_train = fitur_dan_target(latih)
-    X_test, y_test = fitur_dan_target(uji)
-
-    # Baseline aturan sederhana: estimasi hari habis > hari efektif sebelum batas retur.
-    hari_efektif = (uji["umur_exp_hari_saat_masuk"] - uji["aturan_retur_bulan"] * 30).clip(lower=1)
-    estimasi_habis = uji["qty_masuk"] / uji["rata_rata_penjualan_harian"].replace(0, 0.001)
-    y_pred_rule = (estimasi_habis > hari_efektif).astype(int)
-
-    rows = [metrik_ringkas(BASELINE_NAME, y_test, y_pred_rule)]
-    trained = {}
-    for nama, pipe in buat_model(y_train).items():
+    for name, pipe in models.items():
         pipe.fit(X_train, y_train)
-        trained[nama] = pipe
+        trained_pipes[name] = pipe
+
         y_pred = pipe.predict(X_test)
         y_prob = pipe.predict_proba(X_test)[:, 1]
-        rows.append(metrik_ringkas(nama, y_test, y_pred, y_prob))
 
-    hasil = pd.DataFrame(rows)
-    ml = hasil[hasil["Model"] != BASELINE_NAME].sort_values(
-        ["ROC-AUC", "F1-Score", "Recall"], ascending=False
-    )
-    urutan = [BASELINE_NAME] + ml["Model"].tolist()
-    hasil = hasil.set_index("Model").loc[urutan].reset_index()
+        rec = recall_score(y_test, y_pred)
+        prec = precision_score(y_test, y_pred, zero_division=0)
+        f1 = f1_score(y_test, y_pred)
+        auc = roc_auc_score(y_test, y_prob)
 
-    terbaik = ml.iloc[0]["Model"]
+        results.append({
+            "Model": name,
+            "Recall": round(rec, 4),
+            "Precision": round(prec, 4),
+            "F1-Score": round(f1, 4),
+            "ROC-AUC": round(auc, 4),
+        })
 
-    return {
-        "data": df,
-        "latih": latih,
-        "uji": uji,
-        "hasil": hasil,
-        "models": trained,
-        "terbaik": terbaik,
-        "ringkasan_total": ringkasan_data(df),
-        "ringkasan_latih": ringkasan_data(latih),
-        "ringkasan_uji": ringkasan_data(uji),
+        print(f"\n=== {name} ===")
+        print("Confusion Matrix:\n", confusion_matrix(y_test, y_pred))
+        print(classification_report(y_test, y_pred, digits=4))
+
+    res_df = pd.DataFrame(results).sort_values(by=["Recall", "F1-Score", "ROC-AUC"], ascending=False)
+    print("\n=== RINGKASAN PERBANDINGAN MODEL ===")
+    print(res_df.to_string(index=False))
+
+    # Pilih 1 model terbaik (prioritas Recall, lalu F1-Score, lalu ROC-AUC)
+    best_model_name = res_df.iloc[0]["Model"]
+    best_pipe = trained_pipes[best_model_name]
+
+    # Simpan model terbaik + metadata fitur
+    artifact = {
+        "model_name": best_model_name,
+        "pipeline": best_pipe,
+        "num_features": num_features,
+        "cat_features": cat_features,
     }
+    joblib.dump(artifact, MODEL_OUTPUT_PATH)
+    print(f"\n[SUKSES] Model terbaik ({best_model_name}) disimpan ke: {MODEL_OUTPUT_PATH}")
 
-
-def simpan_grafik_feature_importance(rf_pipe, output_path=CHART_OUTPUT_PATH):
-    prep = rf_pipe.named_steps["prep"]
-    ohe_names = prep.named_transformers_["cat"].get_feature_names_out(CAT_FEATURES)
-    all_names = NUM_FEATURES + list(ohe_names)
+    rf_pipe = trained_pipes["Random Forest"]
+    ohe_names = rf_pipe.named_steps["prep"].named_transformers_["cat"].get_feature_names_out(cat_features)
+    all_names = num_features + list(ohe_names)
     importances = rf_pipe.named_steps["clf"].feature_importances_
     fi_df = (
         pd.DataFrame({"Fitur": all_names, "Importance": importances})
@@ -213,38 +235,9 @@ def simpan_grafik_feature_importance(rf_pipe, output_path=CHART_OUTPUT_PATH):
     plt.xlabel("Tingkat Kepentingan (Feature Importance)")
     plt.title("Top 10 Fitur Penentu Risiko Kedaluwarsa Batch Obat (Random Forest)")
     plt.tight_layout()
-    plt.savefig(output_path, dpi=150)
+    plt.savefig(CHART_OUTPUT_PATH, dpi=150)
     plt.close()
-    return fi_df
-
-
-def train_and_evaluate():
-    hasil = jalankan_perbandingan()
-    print(f"Total batch (cutoff <= {SIM_END.date()}): {len(hasil['data'])}")
-    print(f"Latih (cutoff <= {TRAIN_END.date()}): {len(hasil['latih'])} batch, {int(hasil['latih']['is_risk'].sum())} berisiko")
-    print(f"Uji ({TEST_START.date()} s.d. {SIM_END.date()}): {len(hasil['uji'])} batch, {int(hasil['uji']['is_risk'].sum())} berisiko")
-    print("\n=== PERBANDINGAN MODEL (TIME-BASED SPLIT) ===")
-    kolom_tampil = ["Model", "F1-Score", "Precision", "Recall", "Accuracy", "ROC-AUC", "TN", "FP", "FN", "TP"]
-    print(hasil["hasil"][kolom_tampil].to_string(index=False))
-
-    terbaik = hasil["terbaik"]
-    model_pipeline = hasil["models"][terbaik]
-    artifact = {
-        "model_name": terbaik,
-        "pipeline": model_pipeline,
-        "num_features": NUM_FEATURES,
-        "cat_features": CAT_FEATURES,
-        "trained_until": TRAIN_END.strftime("%Y-%m-%d"),
-        "evaluated_until": SIM_END.strftime("%Y-%m-%d"),
-        "metrics": hasil["hasil"].set_index("Model").to_dict(orient="index"),
-    }
-    joblib.dump(artifact, MODEL_OUTPUT_PATH)
-    print(f"\n[OK] Model terbaik ({terbaik}) disimpan ke: {MODEL_OUTPUT_PATH}")
-
-    rf_pipe = hasil["models"]["Random Forest"]
-    fi_df = simpan_grafik_feature_importance(rf_pipe)
-    print(f"[OK] Grafik Feature Importance (Random Forest) disimpan ke: {CHART_OUTPUT_PATH}")
-    print(fi_df.to_string(index=False))
+    print(f"[SUKSES] Grafik Feature Importance disimpan ke: {CHART_OUTPUT_PATH}")
 
 
 if __name__ == "__main__":

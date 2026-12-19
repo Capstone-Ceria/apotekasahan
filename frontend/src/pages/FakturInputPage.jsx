@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import {
+  getAiConfig,
+  saveAiConfig,
   parseUploadedDocument,
   downloadTemplateFakturCsv,
   exportToExcelCsv,
 } from '../utils/fileTools';
+import { AiTokenModal } from '../components/faktur/AiTokenModal';
 import {
   UploadCloud,
   FileText,
@@ -15,8 +18,10 @@ import {
   Save,
   Image as ImageIcon,
   Camera,
+  KeyRound,
   Download,
   FileSpreadsheet,
+  Sparkles,
 } from 'lucide-react';
 
 export function FakturInputPage({ onBatchSaved }) {
@@ -29,6 +34,9 @@ export function FakturInputPage({ onBatchSaved }) {
   const [items, setItems] = useState([]);
   const [tanggalMasuk, setTanggalMasuk] = useState('2026-10-31');
   const [catatan, setCatatan] = useState('');
+
+  const [aiConfig, setAiConfig] = useState(() => getAiConfig());
+  const [showAiModal, setShowAiModal] = useState(false);
 
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -91,8 +99,8 @@ export function FakturInputPage({ onBatchSaved }) {
       const res = await api.ekstrakFakturFoto(null);
       setExtractionInfo({
         fileName: 'Contoh_Faktur_PBF.jpg',
-        metode: res.metode || 'Contoh (Demo)',
-        pesan: res.pesan || 'Data contoh berhasil dimuat ke tabel koreksi.',
+        metode: 'Data Contoh',
+        pesan: 'Data contoh berhasil dimuat ke tabel koreksi.',
       });
       const validDist = distributors.some((d) => String(d.id) === String(res.data.distributor_id));
       setSelectedDistributorId(validDist ? res.data.distributor_id : (distributors[0]?.id || ''));
@@ -105,11 +113,25 @@ export function FakturInputPage({ onBatchSaved }) {
     }
   };
 
+  const handleSaveAiToken = (e) => {
+    e.preventDefault();
+    const saved = saveAiConfig(aiConfig);
+    setAiConfig(saved);
+    setShowAiModal(false);
+    setSuccessMsg(
+      saved.apiKey
+        ? `Token ${saved.provider.toUpperCase()} (${saved.model}) aktif untuk ekstraksi dokumen & foto.`
+        : 'Token AI dikosongkan. Sistem beralih ke parser berkas lokal.'
+    );
+    setTimeout(() => setSuccessMsg(''), 3500);
+  };
+
   const isObatBaru = (item) =>
     item.obat_id === '' ||
     item.obat_id === null ||
     item.obat_id === undefined ||
     !obatList.some((o) => String(o.id) === String(item.obat_id));
+
   const updateItem = (index, field, value) => {
     const updated = [...items];
     if (field === 'obat_id') {
@@ -237,6 +259,7 @@ export function FakturInputPage({ onBatchSaved }) {
     }
   };
 
+  const hasAiToken = Boolean(aiConfig.apiKey);
   const totalUnitFaktur = items.reduce((sum, it) => sum + (Number(it.jumlah) || 0), 0);
   const totalNilaiFaktur = items.reduce(
     (sum, it) => sum + (Number(it.jumlah) || 0) * (Number(it.harga_beli_satuan) || 0),
@@ -256,9 +279,12 @@ export function FakturInputPage({ onBatchSaved }) {
               <h2 className="text-sm sm:text-base font-bold text-slate-900">
                 Penerimaan &amp; Impor Faktur
               </h2>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200">
-                AI OCR Server
-              </span>
+              {hasAiToken && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200">
+                  <Sparkles className="w-3 h-3" />
+                  {`AI ${aiConfig.provider.toUpperCase()}`}
+                </span>
+              )}
             </div>
             <p className="text-[11px] sm:text-xs text-slate-500 truncate">
               Foto faktur, Excel (.csv/.xlsx), Word, atau input manual.
@@ -266,7 +292,16 @@ export function FakturInputPage({ onBatchSaved }) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 md:flex items-center gap-1.5 sm:gap-2">
+        <div className="grid grid-cols-3 md:flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAiModal(true)}
+            className="inline-flex items-center justify-center gap-1 px-2 sm:px-3 min-h-[42px] sm:min-h-0 h-10 sm:h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] sm:text-xs font-bold transition"
+          >
+            <KeyRound className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span className="truncate">Token AI</span>
+          </button>
+
           <button
             type="button"
             onClick={downloadTemplateFakturCsv}
@@ -702,6 +737,13 @@ export function FakturInputPage({ onBatchSaved }) {
         )}
       </div>
 
+      <AiTokenModal
+        isOpen={showAiModal}
+        onClose={() => setShowAiModal(false)}
+        aiConfig={aiConfig}
+        onChangeConfig={setAiConfig}
+        onSubmit={handleSaveAiToken}
+      />
     </div>
   );
 }

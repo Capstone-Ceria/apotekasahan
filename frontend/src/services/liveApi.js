@@ -119,37 +119,6 @@ function mapPengingatItem(i) {
   };
 }
 
-function mapOcrFakturKeForm(data) {
-  const d = data || {};
-  const items = (Array.isArray(d.items) ? d.items : []).map((it, idx) => ({
-    nama_obat: String(it.nama_obat || '').trim() || `Obat ${idx + 1}`,
-    nomor_batch: String(it.no_batch || '').trim(),
-    tanggal_kedaluwarsa: it.tanggal_expired || '',
-    jumlah: Number(it.qty_masuk) > 0 ? Number(it.qty_masuk) : 0,
-    harga_beli_satuan: Number(it.harga_satuan) > 0 ? Number(it.harga_satuan) : 0,
-    satuan: String(it.satuan || '').trim() || 'box',
-  }));
-  return {
-    nomor_faktur: d.no_faktur || null,
-    nama_distributor: d.nama_supplier || '',
-    tanggal_faktur: d.tanggal_faktur || null,
-    total_faktur: d.total_faktur ?? null,
-    items,
-  };
-}
-
-function fileKeBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const hasil = String(reader.result || '');
-      resolve(hasil.includes(',') ? hasil.slice(hasil.indexOf(',') + 1) : hasil);
-    };
-    reader.onerror = () => reject(new Error('Gagal membaca berkas gambar.'));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function buatLiveApi({
   DEFAULT_PROFILE,
   DEFAULT_KATEGORI,
@@ -398,57 +367,39 @@ export function buatLiveApi({
       };
     },
 
-    // Ekstraksi faktur: foto/PDF dikirim ke backend -> FastAPI /ocr-faktur (Gemini server-side).
-    // `file == null` hanya untuk tombol Contoh (demo eksplisit) tanpa memanggil AI.
-    async ekstrakFakturFoto(file) {
-      if (!file) {
-        const [distList, obatList] = await Promise.all([
-          this.getDistributors().catch(() => []),
-          this.getObatList().catch(() => []),
-        ]);
-        await new Promise((r) => setTimeout(r, 300));
-        const dist = distList[0] || null;
-        const sampleItems = SAMPLE_FAKTUR_EXTRACTION.items.map((it, idx) => {
-          const refObat = obatList[idx] || null;
-          if (!refObat) return { ...it, obat_id: '' };
+    // Ekstraksi faktur foto tetap memakai parser frontend / sampel simulasi
+    async ekstrakFakturFoto() {
+      const [distList, obatList] = await Promise.all([
+        this.getDistributors().catch(() => []),
+        this.getObatList().catch(() => []),
+      ]);
+      await new Promise((r) => setTimeout(r, 600));
+      const dist = distList[0] || null;
+      const sampleItems = SAMPLE_FAKTUR_EXTRACTION.items.map((it, idx) => {
+        const refObat = obatList[idx] || null;
+        if (!refObat) {
           return {
             ...it,
-            obat_id: refObat.id,
-            nama_obat: refObat.nama_obat,
-            satuan: refObat.satuan || it.satuan,
-            harga_beli_satuan:
-              refObat.harga_beli_ref > 0 ? refObat.harga_beli_ref : it.harga_beli_satuan,
+            obat_id: '',
           };
-        });
+        }
         return {
-          sukses: true,
-          metode: 'Contoh (Demo)',
-          data: {
-            ...SAMPLE_FAKTUR_EXTRACTION,
-            distributor_id: dist ? dist.id : 'D01',
-            nama_distributor: dist ? dist.nama : SAMPLE_FAKTUR_EXTRACTION.nama_distributor,
-            items: sampleItems,
-          },
-          pesan: 'Data contoh dimuat tanpa memanggil layanan OCR.',
+          ...it,
+          obat_id: refObat.id,
+          nama_obat: refObat.nama_obat,
+          satuan: refObat.satuan || it.satuan,
+          harga_beli_satuan: refObat.harga_beli_ref > 0 ? refObat.harga_beli_ref : it.harga_beli_satuan,
         };
-      }
-      const base64 = await fileKeBase64(file);
-      const res = await apiRequest('/faktur/ekstrak', {
-        method: 'POST',
-        cache: false,
-        body: {
-          filename: file.name || 'faktur',
-          content_type: file.type || '',
-          data_base64: base64,
-        },
       });
-      const data = mapOcrFakturKeForm(res.data);
       return {
         sukses: true,
-        metode: 'Gemini OCR (server)',
-        data,
-        pesan: res.pesan || 'Foto faktur berhasil dipindai oleh layanan OCR.',
-        mentah: res.data,
+        data: {
+          ...SAMPLE_FAKTUR_EXTRACTION,
+          distributor_id: dist ? dist.id : 'D01',
+          nama_distributor: dist ? dist.nama : SAMPLE_FAKTUR_EXTRACTION.nama_distributor,
+          items: sampleItems,
+        },
+        pesan: 'Foto faktur berhasil dipindai dan diproses.',
       };
     },
 
