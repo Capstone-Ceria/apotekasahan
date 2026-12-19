@@ -1,6 +1,11 @@
-# Deploy backend + AI service + Caddy (HTTPS otomatis) di satu VPS.
-# Jalankan dari folder deploy/:  docker compose up -d --build
+# Deploy backend + AI service di satu VPS.
+# Jalankan dari folder deploy/:  sudo docker compose up -d --build
 # Semua nilai rahasia diambil dari deploy/.env (salin dari .env.example, jangan di-commit).
+#
+# HTTPS ditangani Caddy yang sudah terpasang di server (bukan container ini):
+# tambahkan isi deploy/Caddyfile ke /etc/caddy/Caddyfile lalu reload Caddy.
+
+name: simaaf
 
 services:
   ai:
@@ -8,7 +13,7 @@ services:
     restart: unless-stopped
     environment:
       INTERNAL_SECRET: ${PREDIKSI_SECRET:?PREDIKSI_SECRET wajib diisi di deploy/.env}
-    # Tidak dibuka ke publik; hanya bisa diakses backend lewat jaringan internal Docker.
+    # Tidak dibuka ke host maupun publik; hanya bisa diakses backend lewat jaringan internal Docker.
     expose:
       - "8000"
 
@@ -23,24 +28,6 @@ services:
       PREDIKSI_URL: http://ai:8000
     depends_on:
       - ai
-    expose:
-      - "5000"
-
-  caddy:
-    image: caddy:2
-    restart: unless-stopped
+    # Hanya bisa diakses dari dalam server (oleh Caddy host), tidak langsung dari internet.
     ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      DOMAIN: ${DOMAIN:?DOMAIN wajib diisi di deploy/.env}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      - backend
-
-volumes:
-  caddy_data:
-  caddy_config:
+      - "127.0.0.1:${BACKEND_PORT:-5001}:5000"

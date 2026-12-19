@@ -1,4 +1,6 @@
-{$DOMAIN} {
+# Blok ini DITAMBAHKAN ke /etc/caddy/Caddyfile di server (Caddy milik host),
+# jangan menimpa isi yang sudah ada. Port harus sama dengan BACKEND_PORT di deploy/.env.
+43-173-39-25.sslip.io {
 	encode gzip
-	reverse_proxy backend:5000
+	reverse_proxy 127.0.0.1:5001
 }
