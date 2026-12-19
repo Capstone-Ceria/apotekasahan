@@ -4,10 +4,29 @@ const risiko = require('../domain/risiko');
 const retur = require('../domain/retur');
 const { GalatBisnis } = require('../lib/galat');
 
+const tgl = require('../lib/tanggal');
+
 const KETERANGAN_TANPA_EXP = 'Tanpa tanggal kedaluwarsa';
+const KETERANGAN_TANPA_RIWAYAT = 'Belum cukup data penjualan';
 
 function tanpaTanggalKedaluwarsa(batch) {
   return !batch || batch.tanggal_kedaluwarsa === null || batch.tanggal_kedaluwarsa === undefined || String(batch.tanggal_kedaluwarsa).trim() === '';
+}
+
+/**
+ * Obat baru: belum pernah terjual (rata-rata penjualan tepat 0) dan stok pertamanya masuk
+ * kurang dari `minHari` sebelum tanggal acuan. Model tidak bisa menilai obat seperti ini
+ * (rata-rata 0 selalu terbaca "tidak akan habis" -> tinggi), jadi skornya ditunda.
+ * Obat lama yang memang tidak laku tetap dinilai model.
+ */
+function belumCukupRiwayatPenjualan(batch, tanggalAcuan, minHari) {
+  if (!(minHari > 0) || !batch) return false;
+  const rata = batch.rata_rata_penjualan_harian;
+  if (rata === null || rata === undefined || rata === '') return false;
+  if (Number(rata) !== 0) return false;
+  const umurObat = tgl.selisihHari(tanggalAcuan, batch.obat_masuk_pertama);
+  if (umurObat === null) return false;
+  return umurObat < minHari;
 }
 
 /**
@@ -41,22 +60,26 @@ function buatLayananRisiko(ctx) {
     }
   }
 
-  async function tanganiTanpaExp(batch) {
+  async function tanganiDilewati(batch, keterangan, sumber) {
     const hasil = {
       skor_risiko: null,
       status_risiko: risiko.STATUS_RISIKO.BELUM,
-      keterangan: KETERANGAN_TANPA_EXP,
-      sumber: 'dilewati_tanpa_exp',
+      keterangan,
+      sumber,
     };
     const sudahSesuai =
       (batch.skor_risiko === null || batch.skor_risiko === undefined) &&
       batch.status_risiko === risiko.STATUS_RISIKO.BELUM &&
-      batch.keterangan === KETERANGAN_TANPA_EXP;
+      batch.keterangan === keterangan;
     if (!sudahSesuai) {
       await simpanHasilBatch(batch.id, hasil);
     }
     return hasil;
   }
+
+  const tanganiTanpaExp = (batch) => tanganiDilewati(batch, KETERANGAN_TANPA_EXP, 'dilewati_tanpa_exp');
+  const tanganiTanpaRiwayat = (batch) => tanganiDilewati(batch, KETERANGAN_TANPA_RIWAYAT, 'dilewati_tanpa_riwayat');
+  const minHariRiwayat = () => Number(konfigurasi.risiko.minHariRiwayatPenjualan) || 0;
 
   async function prosesRespons(batch, fitur, hasilPrediksi, kebijakanGagal) {
     let hasil;
@@ -115,6 +138,9 @@ function buatLayananRisiko(ctx) {
     if (tanpaTanggalKedaluwarsa(batch)) {
       return tanganiTanpaExp(batch);
     }
+    if (belumCukupRiwayatPenjualan(batch, pengaturan.tanggal_acuan, minHariRiwayat())) {
+      return tanganiTanpaRiwayat(batch);
+    }
 
     const fitur = risiko.bangunFiturModel(batch, {
       tanggalAcuan: pengaturan.tanggal_acuan,
@@ -138,13 +164,15 @@ function buatLayananRisiko(ctx) {
       batches = batches.filter((b) => b.skor_risiko === null || b.skor_risiko === undefined || b.status_risiko === risiko.STATUS_RISIKO.BELUM);
     }
 
-    const ringkas = { diproses: 0, sukses: 0, fallback: 0, dilewati_tanpa_exp: 0 };
+    const ringkas = { diproses: 0, sukses: 0, fallback: 0, dilewati_tanpa_exp: 0, dilewati_tanpa_riwayat: 0 };
     if (!batches.length) return ringkas;
 
     const tanpaExp = [];
+    const tanpaRiwayat = [];
     const layak = [];
     for (const b of batches) {
       if (tanpaTanggalKedaluwarsa(b)) tanpaExp.push(b);
+      else if (belumCukupRiwayatPenjualan(b, pengaturan.tanggal_acuan, minHariRiwayat())) tanpaRiwayat.push(b);
       else layak.push(b);
     }
 
@@ -152,6 +180,11 @@ function buatLayananRisiko(ctx) {
       await tanganiTanpaExp(b);
       ringkas.diproses += 1;
       ringkas.dilewati_tanpa_exp += 1;
+    }
+    for (const b of tanpaRiwayat) {
+      await tanganiTanpaRiwayat(b);
+      ringkas.diproses += 1;
+      ringkas.dilewati_tanpa_riwayat += 1;
     }
 
     if (!layak.length) return ringkas;
@@ -196,6 +229,7 @@ function buatLayananRisiko(ctx) {
         ringkas.diproses += 1;
         if (h.sumber === 'fallback' || h.sumber === 'skor_lama') ringkas.fallback += 1;
         else if (h.sumber === 'dilewati_tanpa_exp') ringkas.dilewati_tanpa_exp += 1;
+        else if (h.sumber === 'dilewati_tanpa_riwayat') ringkas.dilewati_tanpa_riwayat += 1;
         else ringkas.sukses += 1;
       }
     });
@@ -265,4 +299,4 @@ function buatLayananRisiko(ctx) {
   return { hitungDanSimpan, hitungUlang, jalankanPembaruanMalam, statusPembaruanMalam, simulasi };
 }
 
-module.exports = { buatLayananRisiko, KETERANGAN_TANPA_EXP };
+module.exports = { buatLayananRisiko, KETERANGAN_TANPA_EXP, KETERANGAN_TANPA_RIWAYAT, belumCukupRiwayatPenjualan };

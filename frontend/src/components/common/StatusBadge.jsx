@@ -55,7 +55,7 @@ export function StatusReturBadge({ status, batasRetur, sisaHari }) {
   );
 }
 
-export function StatusRisikoBadge({ status, skor }) {
+export function StatusRisikoBadge({ status, skor, keterangan }) {
   if (status === 'tinggi') {
     return (
       <span
@@ -95,10 +95,14 @@ export function StatusRisikoBadge({ status, skor }) {
   return (
     <span
       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap shrink-0"
-      title="Skor risiko belum tersedia"
+      title={
+        keterangan === 'Belum cukup data penjualan'
+          ? 'Obat baru belum punya riwayat penjualan, skor risiko dihitung setelah ada data penjualan'
+          : keterangan || 'Skor risiko belum tersedia'
+      }
     >
       <Clock className="w-3 h-3 text-slate-500 shrink-0" />
-      Belum Tersedia
+      {keterangan === 'Belum cukup data penjualan' ? 'Data Jual Belum Cukup' : 'Belum Tersedia'}
     </span>
   );
 }

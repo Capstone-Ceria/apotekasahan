@@ -542,7 +542,7 @@ export function InventoriBatchPage({
                       batasRetur={leadBatch.batas_retur}
                     />
                     {leadBatch.status_retur !== 'lewat_batas' && (
-                      <StatusRisikoBadge status={leadBatch.status_risiko} skor={leadBatch.skor_risiko} />
+                      <StatusRisikoBadge status={leadBatch.status_risiko} skor={leadBatch.skor_risiko} keterangan={leadBatch.keterangan} />
                     )}
                     {leadBatch.prioritas_jual && (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
@@ -638,6 +638,7 @@ export function InventoriBatchPage({
                             <StatusRisikoBadge
                               status={leadBatch.status_risiko}
                               skor={leadBatch.skor_risiko}
+                              keterangan={leadBatch.keterangan}
                             />
                           )}
                         </div>

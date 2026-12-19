@@ -82,15 +82,22 @@ const CTE_PENJUALAN_OBAT = `
       JOIN batch_stok b2 ON b2.batch_id = t.batch_id
      WHERE t.jenis IN ('umum', 'resep')
      GROUP BY b2.obat_id
+  ),
+  masuk_obat AS (
+    SELECT obat_id, MIN(tgl_masuk) AS obat_masuk_pertama
+      FROM batch_stok
+     GROUP BY obat_id
   )`;
 
 const SELECT_BATCH_DAFTAR = `${CTE_PENJUALAN_OBAT}
   SELECT ${KOLOM_SELECT_BATCH_INTI},
-         COALESCE(pj.rata_rata_penjualan_harian, 0) AS rata_rata_penjualan_harian
+         COALESCE(pj.rata_rata_penjualan_harian, 0) AS rata_rata_penjualan_harian,
+         mo.obat_masuk_pertama
     FROM batch_stok b
     LEFT JOIN obat o ON o.obat_id = b.obat_id
     JOIN distributor d ON d.dist_id = COALESCE(b.dist_id, o.dist_id)
-    LEFT JOIN penjualan_obat pj ON pj.obat_id = b.obat_id`;
+    LEFT JOIN penjualan_obat pj ON pj.obat_id = b.obat_id
+    LEFT JOIN masuk_obat mo ON mo.obat_id = b.obat_id`;
 
 // Query ambilBatch tunggal tanpa GROUP BY pada JOIN agar aman untuk FOR UPDATE OF b
 const SELECT_BATCH_TUNGGAL = `
@@ -105,7 +112,8 @@ const SELECT_BATCH_TUNGGAL = `
              JOIN batch_stok b2 ON b2.batch_id = t.batch_id
             WHERE b2.obat_id = b.obat_id
               AND t.jenis IN ('umum', 'resep')
-         ), 0) AS rata_rata_penjualan_harian
+         ), 0) AS rata_rata_penjualan_harian,
+         (SELECT MIN(b3.tgl_masuk) FROM batch_stok b3 WHERE b3.obat_id = b.obat_id) AS obat_masuk_pertama
     FROM batch_stok b
     LEFT JOIN obat o ON o.obat_id = b.obat_id
     JOIN distributor d ON d.dist_id = COALESCE(b.dist_id, o.dist_id)`;

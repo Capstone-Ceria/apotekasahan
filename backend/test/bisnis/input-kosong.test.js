@@ -322,7 +322,7 @@ test('input kosong/null: layanan laporan & risiko.hitungUlang pada repo kosong',
   assert.equal(a.nilai_persediaan_aktif, 0);
   assert.equal(a.jumlah_batch_berisiko, 0);
   const r = await bisnis.risiko.hitungUlang();
-  assert.deepEqual(r, { diproses: 0, sukses: 0, fallback: 0, dilewati_tanpa_exp: 0 });
+  assert.deepEqual(r, { diproses: 0, sukses: 0, fallback: 0, dilewati_tanpa_exp: 0, dilewati_tanpa_riwayat: 0 });
 });
 
 // ---------------- http/router.js ----------------

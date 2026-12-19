@@ -44,6 +44,10 @@ const KONFIGURASI_DEFAULT = Object.freeze({
     hitungUlangSaatTanggalAcuanBerubah: false,
     hitungUlangSaatAturanReturBerubah: true,
     paralelMaks: 5,
+    // Obat yang belum pernah terjual dan stok pertamanya masuk kurang dari N hari sebelum
+    // tanggal acuan tidak dikirim ke model (rata-rata penjualan 0 membuatnya selalu tinggi);
+    // statusnya 'belum_tersedia' dengan keterangan belum cukup data penjualan.
+    minHariRiwayatPenjualan: 30,
     jadwalMalam: Object.freeze({
       // [A-31] Default false agar tes/dev tidak menembak otomatis; aktifkan via JADWAL_RISIKO_AKTIF=true.
       aktif: false,

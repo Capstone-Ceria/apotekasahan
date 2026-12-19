@@ -292,7 +292,7 @@ export function ProductBatchDetail({
                   batasRetur={b.batas_retur}
                 />
                 {b.status_retur !== 'lewat_batas' && (
-                  <StatusRisikoBadge status={b.status_risiko} skor={b.skor_risiko} />
+                  <StatusRisikoBadge status={b.status_risiko} skor={b.skor_risiko} keterangan={b.keterangan} />
                 )}
                 {b.prioritas_jual && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">

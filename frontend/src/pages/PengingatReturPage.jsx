@@ -696,6 +696,7 @@ export function PengingatReturPage({
                             <StatusRisikoBadge
                               status={item.status_risiko}
                               skor={item.skor_risiko}
+                              keterangan={item.keterangan}
                             />
                           )}
                         </td>
@@ -998,7 +999,7 @@ export function PengingatReturPage({
                       {item.status_retur !== 'lewat_batas' && (
                         <div className="flex items-center justify-between pt-0.5">
                           <span className="text-slate-400">Tingkat Risiko:</span>
-                          <StatusRisikoBadge status={item.status_risiko} skor={item.skor_risiko} />
+                          <StatusRisikoBadge status={item.status_risiko} skor={item.skor_risiko} keterangan={item.keterangan} />
                         </div>
                       )}
                     </div>

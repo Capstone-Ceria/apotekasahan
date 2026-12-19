@@ -81,6 +81,9 @@ function buatRepoMemori(awal = {}) {
       ...(b.rata_rata_penjualan_harian === undefined && hasTrx
         ? { rata_rata_penjualan_harian: hitungRataPenjualanHarian(b.obat_id) }
         : {}),
+      obat_masuk_pertama: db.batch
+        .filter((x) => String(x.obat_id) === String(b.obat_id) && x.tanggal_masuk)
+        .reduce((min, x) => (min === null || String(x.tanggal_masuk) < min ? String(x.tanggal_masuk) : min), null),
     };
   }
 
