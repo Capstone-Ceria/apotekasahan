@@ -1,6 +1,9 @@
 import { api } from '../services/api';
 
 const AI_CONFIG_KEY = 'simaaf_ai_config';
+// API key disimpan terpisah di sessionStorage: hilang saat tab/browser ditutup atau logout,
+// tidak menetap di localStorage. Provider & model (bukan rahasia) tetap di localStorage.
+const AI_KEY_SESSION_KEY = 'simaaf_ai_key';
 
 const DEFAULT_AI_CONFIG = {
   provider: 'gemini',
@@ -8,20 +11,43 @@ const DEFAULT_AI_CONFIG = {
   model: 'gemini-2.5-flash',
 };
 
+function bacaApiKeySesi() {
+  try {
+    return sessionStorage.getItem(AI_KEY_SESSION_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function tulisApiKeySesi(apiKey) {
+  try {
+    if (apiKey) sessionStorage.setItem(AI_KEY_SESSION_KEY, apiKey);
+    else sessionStorage.removeItem(AI_KEY_SESSION_KEY);
+  } catch {
+    // sessionStorage tidak tersedia: key hanya hidup di state halaman.
+  }
+}
+
 export function getAiConfig() {
   try {
     const raw = localStorage.getItem(AI_CONFIG_KEY);
-    if (!raw) return { ...DEFAULT_AI_CONFIG };
+    if (!raw) return { ...DEFAULT_AI_CONFIG, apiKey: bacaApiKeySesi() };
     const parsed = JSON.parse(raw);
+    // Versi lama menyimpan apiKey polos di localStorage: pindahkan ke sesi lalu hapus dari localStorage.
+    if (parsed.apiKey) {
+      if (!bacaApiKeySesi()) tulisApiKeySesi(String(parsed.apiKey).trim());
+      delete parsed.apiKey;
+      localStorage.setItem(AI_CONFIG_KEY, JSON.stringify(parsed));
+    }
     return {
       provider: parsed.provider || 'gemini',
-      apiKey: parsed.apiKey || '',
+      apiKey: bacaApiKeySesi(),
       model:
         parsed.model ||
         (parsed.provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash'),
     };
   } catch {
-    return { ...DEFAULT_AI_CONFIG };
+    return { ...DEFAULT_AI_CONFIG, apiKey: bacaApiKeySesi() };
   }
 }
 
@@ -33,8 +59,27 @@ export function saveAiConfig(config) {
       (config.model || '').trim() ||
       (config.provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash'),
   };
-  localStorage.setItem(AI_CONFIG_KEY, JSON.stringify(normalized));
+  const { apiKey, ...tanpaKey } = normalized;
+  localStorage.setItem(AI_CONFIG_KEY, JSON.stringify(tanpaKey));
+  tulisApiKeySesi(apiKey);
   return normalized;
+}
+
+/** Dipanggil saat logout / sesi habis agar API key tidak tertinggal untuk user berikutnya. */
+export function clearAiApiKey() {
+  tulisApiKeySesi('');
+  try {
+    const raw = localStorage.getItem(AI_CONFIG_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.apiKey) {
+        delete parsed.apiKey;
+        localStorage.setItem(AI_CONFIG_KEY, JSON.stringify(parsed));
+      }
+    }
+  } catch {
+    // abaikan
+  }
 }
 
 function triggerDownload(blob, filename) {

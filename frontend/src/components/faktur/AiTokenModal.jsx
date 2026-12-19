@@ -28,7 +28,7 @@ export function AiTokenModal({
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900">Token AI Pembaca Dokumen</h3>
-              <p className="text-[11px] text-slate-500">Opsional, tersimpan di browser Anda</p>
+              <p className="text-[11px] text-slate-500">Opsional, hanya tersimpan sampai tab ditutup atau logout</p>
             </div>
           </div>
           <button

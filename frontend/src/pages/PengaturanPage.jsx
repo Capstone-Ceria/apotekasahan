@@ -1382,7 +1382,7 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
                   setAiConfig(saved);
                   flashSuccess(
                     saved.apiKey
-                      ? `Token AI (${saved.provider.toUpperCase()}) tersimpan di perangkat.`
+                      ? `Token AI (${saved.provider.toUpperCase()}) aktif sampai tab ditutup atau logout.`
                       : 'Token AI dikosongkan.'
                   );
                 }}

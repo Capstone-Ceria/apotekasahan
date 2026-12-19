@@ -909,6 +909,7 @@ const mockApi = {
       category,
       done: Boolean(done),
       petugas: 'Petugas Apotek',
+      userId: mockApi.getCurrentUser()?.id ?? null,
       createdAt: new Date().toISOString(),
     };
     const next = [note, ...list];

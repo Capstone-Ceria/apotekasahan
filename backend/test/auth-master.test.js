@@ -263,7 +263,7 @@ test('POST /obat membuat master obat baru dan POST /batches otomatis membuat mas
   assert.equal(createdBatches.body.data[0].obat.id, createdBatches.body.data[1].obat.id);
 });
 
-test('GET/PUT /api/v1/pengaturan/rak: sinkronisasi folder rak dan pemetaan batch untuk admin dan karyawan', async () => {
+test('GET/PUT /api/v1/pengaturan/rak: admin kelola folder, karyawan hanya pindahkan batch', async () => {
   const { app } = buatAppLengkap();
   const tokenAdmin = (await request(app).post('/api/v1/auth/login').send({ email: 'admin@apotek.local', password: 'admin123' }).expect(200)).body.data.token;
   const tokenKaryawan = (await request(app).post('/api/v1/auth/login').send({ email: 'karyawan@apotek.local', password: 'karyawan123' }).expect(200)).body.data.token;
@@ -276,7 +276,15 @@ test('GET/PUT /api/v1/pengaturan/rak: sinkronisasi folder rak dan pemetaan batch
   assert.equal(awal.body.sukses, true);
   assert.equal(awal.body.data, null);
 
-  // Karyawan dapat menyimpan folder rak dan pemetaan batch
+  // Karyawan belum ada folder tersimpan: daftar folder kiriman diabaikan, pemetaan tetap tersimpan
+  const awalKaryawan = await request(app)
+    .put('/api/v1/pengaturan/rak')
+    .set('Authorization', `Bearer ${tokenKaryawan}`)
+    .send({ folders: [{ id: 'rak-utama', name: 'Default', tone: 'emerald' }], batch_map: { '100': 'rak-utama' } })
+    .expect(200);
+  assert.deepEqual(awalKaryawan.body.data, { folders: [], batch_map: { '100': 'rak-utama' } });
+
+  // Admin menyimpan folder rak dan pemetaan batch
   const payload = {
     folders: [
       { id: 'rak-utama', name: 'Rak Etalase Utama', tone: 'emerald' },
@@ -286,19 +294,38 @@ test('GET/PUT /api/v1/pengaturan/rak: sinkronisasi folder rak dan pemetaan batch
   };
   const simpan = await request(app)
     .put('/api/v1/pengaturan/rak')
-    .set('Authorization', `Bearer ${tokenKaryawan}`)
+    .set('Authorization', `Bearer ${tokenAdmin}`)
     .send(payload)
     .expect(200);
-  assert.equal(simpan.body.sukses, true);
   assert.equal(simpan.body.data.folders.length, 2);
   assert.equal(simpan.body.data.batch_map['102'], 'rak-dingin');
+
+  // Karyawan tidak boleh menambah / mengubah / menghapus folder
+  await request(app)
+    .put('/api/v1/pengaturan/rak')
+    .set('Authorization', `Bearer ${tokenKaryawan}`)
+    .send({ folders: [...payload.folders, { id: 'rak-x', name: 'Rak Baru', tone: 'rose' }], batch_map: payload.batch_map })
+    .expect(403);
+  await request(app)
+    .put('/api/v1/pengaturan/rak')
+    .set('Authorization', `Bearer ${tokenKaryawan}`)
+    .send({ folders: [], batch_map: {} })
+    .expect(403);
+
+  // Karyawan boleh memindahkan batch; kirim map kosong pun tidak menghapus pemetaan lama
+  const pindah = await request(app)
+    .put('/api/v1/pengaturan/rak')
+    .set('Authorization', `Bearer ${tokenKaryawan}`)
+    .send({ folders: payload.folders, batch_map: { '101': 'rak-dingin' } })
+    .expect(200);
+  assert.deepEqual(pindah.body.data.batch_map, { '101': 'rak-dingin', '102': 'rak-dingin' });
 
   // Admin membaca konfigurasi rak yang sama dari repositori
   const baca = await request(app)
     .get('/api/v1/pengaturan/rak')
     .set('Authorization', `Bearer ${tokenAdmin}`)
     .expect(200);
-  assert.deepEqual(baca.body.data, payload);
+  assert.deepEqual(baca.body.data, { folders: payload.folders, batch_map: { '101': 'rak-dingin', '102': 'rak-dingin' } });
 
   // Validasi body tidak valid -> 400
   await request(app)
@@ -306,6 +333,41 @@ test('GET/PUT /api/v1/pengaturan/rak: sinkronisasi folder rak dan pemetaan batch
     .set('Authorization', `Bearer ${tokenAdmin}`)
     .send({ folders: 'bukan-array', batch_map: [] })
     .expect(400);
+  await request(app)
+    .put('/api/v1/pengaturan/rak')
+    .set('Authorization', `Bearer ${tokenKaryawan}`)
+    .send({ folders: payload.folders, batch_map: { '101': { jahat: true } } })
+    .expect(400);
+});
+
+test('Catatan kalender: centang selesai untuk semua, ubah isi & hapus hanya pembuat atau admin', async () => {
+  const { app, repo } = buatAppLengkap();
+  const tokenAdmin = (await request(app).post('/api/v1/auth/login').send({ email: 'admin@apotek.local', password: 'admin123' }).expect(200)).body.data.token;
+  const tokenKaryawan = (await request(app).post('/api/v1/auth/login').send({ email: 'karyawan@apotek.local', password: 'karyawan123' }).expect(200)).body.data.token;
+  const admin = (r) => r.set('Authorization', `Bearer ${tokenAdmin}`);
+  const karyawan = (r) => r.set('Authorization', `Bearer ${tokenKaryawan}`);
+
+  const milikAdmin = (await admin(request(app).post('/api/v1/kalender/catatan')).send({ tanggal: '2026-11-15', teks: 'Opname rak keras' }).expect(201)).body.data;
+  const milikKaryawan = (await karyawan(request(app).post('/api/v1/kalender/catatan')).send({ tanggal: '2026-11-16', teks: 'Telepon PBF' }).expect(201)).body.data;
+
+  // Karyawan boleh centang selesai catatan admin, tapi tidak boleh ubah teks atau hapus
+  const centang = await karyawan(request(app).patch(`/api/v1/kalender/catatan/${milikAdmin.id}`)).send({ selesai: true }).expect(200);
+  assert.equal(centang.body.data.selesai, true);
+  const tolakUbah = await karyawan(request(app).patch(`/api/v1/kalender/catatan/${milikAdmin.id}`)).send({ teks: 'Diubah' }).expect(403);
+  assert.equal(tolakUbah.body.error_kode, 'AUTH_FORBIDDEN');
+  await karyawan(request(app).delete(`/api/v1/kalender/catatan/${milikAdmin.id}`)).expect(403);
+
+  // Karyawan bebas mengelola catatannya sendiri
+  await karyawan(request(app).patch(`/api/v1/kalender/catatan/${milikKaryawan.id}`)).send({ teks: 'Telepon PBF B' }).expect(200);
+
+  // Catatan lama tanpa pemilik hanya bisa dihapus admin
+  const yatim = await repo.buatCatatanKalender({ tanggal: '2026-11-17', teks: 'Catatan lama', kategori: 'merah', selesai: false, user_id: null });
+  await karyawan(request(app).delete(`/api/v1/kalender/catatan/${yatim.id}`)).expect(403);
+  await admin(request(app).delete(`/api/v1/kalender/catatan/${yatim.id}`)).expect(200);
+
+  // Admin boleh menghapus catatan siapa pun; id tidak ada tetap 404
+  await admin(request(app).delete(`/api/v1/kalender/catatan/${milikKaryawan.id}`)).expect(200);
+  await karyawan(request(app).delete('/api/v1/kalender/catatan/99999')).expect(404);
 });
 
 test('GET /batches menerima limit sampai 5000 agar frontend cukup satu request, dan menolak di atasnya', async () => {

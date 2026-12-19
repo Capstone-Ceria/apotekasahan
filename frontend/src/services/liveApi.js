@@ -44,6 +44,7 @@ function mapCalendarNoteFromApi(c) {
     category: c.kategori || c.category || 'merah',
     done: Boolean(c.selesai ?? c.done),
     petugas: c.petugas || 'Petugas Apotek',
+    userId: c.user_id ?? null,
     createdAt: c.created_at || c.createdAt || new Date().toISOString(),
     updatedAt: c.updated_at || c.updatedAt || null,
   };

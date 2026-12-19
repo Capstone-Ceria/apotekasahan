@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { api, USE_MOCK } from '../services/api';
+import { clearAiApiKey } from '../utils/fileTools';
 
 const AuthContext = createContext(null);
 
@@ -40,6 +41,7 @@ export function AuthProvider({ children }) {
     initSession();
 
     const handleUnauthorized = () => {
+      clearAiApiKey();
       if (mounted) setUser(null);
     };
     window.addEventListener('simaaf:unauthorized', handleUnauthorized);
@@ -57,6 +59,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    clearAiApiKey();
     api.logout();
     setUser(null);
   };

@@ -39,7 +39,7 @@ export function InventoriBatchPage({
   initialSearch = '',
   onClearInitialSearch,
 }) {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [allBatches, setAllBatches] = useState([]);
   const [distributors, setDistributors] = useState([]);
   const [obatList, setObatList] = useState([]);
@@ -709,6 +709,7 @@ export function InventoriBatchPage({
               onChange={handleImportFile}
               className="hidden"
             />
+            {isAdmin && (
             <button
               type="button"
               onClick={() => setShowCreateFolderModal(true)}
@@ -718,6 +719,7 @@ export function InventoriBatchPage({
               <FolderPlus className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Folder</span>
             </button>
+            )}
             <button
               type="button"
               onClick={() => fileImportRef.current?.click()}

@@ -171,8 +171,26 @@ function buatRouterBisnis({ bisnis, auth = {}, cronSecret } = {}) {
     ) {
       throw new GalatBisnis(400, 'ERR_VALIDASI', 'Data rak harus berisi folders (array) dan batch_map (objek)');
     }
-    const tersimpan = { folders: body.folders, batch_map: body.batch_map };
-    return ok(res, 'Konfigurasi folder lokasi rak berhasil disimpan', await bisnis.pengaturan.simpanJson('lokasi_rak', tersimpan));
+    const isiMapValid = Object.entries(body.batch_map).every(([k, v]) => k.length <= 64 && typeof v === 'string' && v.length <= 64);
+    if (!isiMapValid) {
+      throw new GalatBisnis(400, 'ERR_VALIDASI', 'Isi batch_map harus berupa pasangan id batch -> id folder (teks)');
+    }
+
+    if (req.user && req.user.role === 'admin') {
+      const tersimpan = { folders: body.folders, batch_map: body.batch_map };
+      return ok(res, 'Konfigurasi folder lokasi rak berhasil disimpan', await bisnis.pengaturan.simpanJson('lokasi_rak', tersimpan));
+    }
+
+    // Karyawan: hanya boleh memindahkan batch antar folder. Daftar folder (buat/ubah/hapus rak) khusus admin,
+    // dan pemetaan lama tidak bisa dihapus massal (digabung, bukan ditimpa).
+    const lama = (await bisnis.pengaturan.ambilJson('lokasi_rak', null)) || {};
+    const foldersLama = Array.isArray(lama.folders) ? lama.folders : [];
+    const mapLama = lama.batch_map && typeof lama.batch_map === 'object' && !Array.isArray(lama.batch_map) ? lama.batch_map : {};
+    if (foldersLama.length > 0 && JSON.stringify(body.folders) !== JSON.stringify(foldersLama)) {
+      throw new GalatBisnis(403, 'AUTH_FORBIDDEN', 'Hanya admin yang boleh membuat, mengubah, atau menghapus folder rak');
+    }
+    const tersimpan = { folders: foldersLama, batch_map: { ...mapLama, ...body.batch_map } };
+    return ok(res, 'Pemetaan lokasi rak berhasil disimpan', await bisnis.pengaturan.simpanJson('lokasi_rak', tersimpan));
   }));
 
   // ---- Pengingat ----
