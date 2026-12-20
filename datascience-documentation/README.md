@@ -1,3 +1,4 @@
+````markdown
 # Dokumentasi Data Science — Apotek Asahan Farma
 
 Dokumentasi pengolahan data apotek dan handoff teknis database Supabase untuk proyek `asah-dicoding-capstone`. README ini mengadaptasi dokumen `HANDOFF_TEKNIS_FULLSTACK_SUPABASE.docx`, disertai penjelasan notebook dan dataset yang tersedia dalam folder ini.
@@ -8,28 +9,34 @@ Dokumentasi pengolahan data apotek dan handoff teknis database Supabase untuk pr
 datascience-documentation/
 ├── README.md
 ├── Analisis_Data_Apotek_Asahan_Farma.ipynb
+├── .streamlit/
+│   └── config.toml
+├── streamlit_app.py
+├── requirements-streamlit.txt
+├── screenshots/
+│   └── streamlit-dashboard.png
 └── data-apotek-bersih.xlsx
 ```
 
 | File | Kegunaan |
 | --- | --- |
-| [Notebook analisis](Analisis_Data_Apotek_Asahan_Farma.ipynb) | Eksplorasi awal, cleaning, validasi, dan ekspor data. |
+| [Notebook analisis](Analisis_Data_Apotek_Asahan_Farma.ipynb) | Eksplorasi awal, cleaning, validasi, EDA, visualisasi (pie chart status risiko hasil model, bar chart penjualan per kategori, tren penjualan 12 bulan), dan ekspor data. |
 | [Data apotek bersih](data-apotek-bersih.xlsx) | Dataset Excel yang disertakan untuk ditinjau atau dianalisis. |
 
-Notebook dan Excel disalin dari berkas sumber tanpa perubahan. Dokumen Word tidak disertakan karena mengandung kredensial. Seluruh nilai kredensial dalam contoh README menggunakan placeholder.
+Notebook analisis mempertahankan sumber awal Google Sheets dan tahapan pembersihan, lalu memuat visualisasi analitik. Bagian visualisasi memakai workbook model yang tersedia di repository serta `ai-service/model_risk.joblib`. Dokumen Word tidak disertakan karena mengandung kredensial. Seluruh nilai kredensial dalam contoh README menggunakan placeholder.
 
-## 1. Alur pengolahan data
+## 1. Sumber data dan data cleaning
 
-Notebook memuat data sumber dari Google Sheets, kemudian menjalankan tahapan berikut:
+`Analisis_Data_Apotek_Asahan_Farma.ipynb` membaca sheet dari Google Sheets sumber, meninjau struktur data, lalu mempertahankan proses cleaning:
 
-1. Memeriksa jumlah baris, kolom, duplikat, dan sel kosong tiap tabel.
-2. Membersihkan faktur: merapikan nama kolom, menghapus duplikat, mengisi header faktur ke bawah, menghapus kolom yang seluruhnya kosong, dan mengisi diskon kosong dengan nol.
-3. Menyeragamkan satuan, memperbaiki nama produk dengan fuzzy matching (`difflib`, cutoff `0.6`), serta memetakan ID obat dan distributor.
-4. Mengubah tanggal kedaluwarsa placeholder tahun 1930, 1931, dan 9999 menjadi nilai kosong (`NaT`).
-5. Membersihkan kartu stok, mengisi jumlah masuk/keluar kosong dengan nol, dan mengklasifikasikan jenis transaksi.
-6. Menyelaraskan tipe data tabel pendukung, menjalankan assertion kualitas data, lalu mengekspor Excel.
+1. Memeriksa jumlah baris, kolom, duplikat, dan nilai kosong pada sheet.
+2. Membersihkan `faktur_mentah`: merapikan nama kolom, menghapus duplikat, mengisi header faktur ke bawah, menangani kolom kosong, dan menstandarkan satuan.
+3. Memetakan nama produk ke master obat dengan fuzzy matching, lalu menambahkan `obat_id` dan `dist_id`.
+4. Mengubah tanggal kedaluwarsa placeholder menjadi `NaT`.
+5. Membersihkan `kartu_stok`, mengklasifikasikan keterangannya, dan menyelaraskan tipe data tabel obat, batch, transaksi keluar, dan retur.
+6. Menjalankan validasi kualitas dan mengekspor hasil sebagai `data-apotek-bersih-cleaning.xlsx` agar tidak menimpa workbook input/model.
 
-`total_faktur` tidak diisi ke bawah agar nilainya tidak dihitung berulang. Hasil fuzzy matching perlu ditinjau jika data sumber berubah.
+Workbook hasil cleaning tersebut mempertahankan skema ekspor notebook lama. Notebook juga mengekspor dataset model-ready ke `ai-service/data-apotek-bersih-notebook.xlsx`, langsung dari dataframe hasil Data Cleaning/EDA, dengan sheet `04_obat`, `05_distributor`, `06_batch`, dan `07_transaksi_keluar`. File ini menjadi input `train_model.py`; workbook sumber `data-apotek-bersih.xlsx` tidak ditimpa.
 
 ### Asumsi dalam notebook
 
