@@ -139,8 +139,6 @@ function buatRouterMaster({ repo, bisnis, auth }) {
     const petaObatById = new Map(obatList.map((o) => [String(o.id), o]));
     const petaObatByKode = new Map(obatList.filter((o) => o.kode_obat).map((o) => [String(o.kode_obat).toUpperCase(), o]));
     const petaObatByNama = new Map(obatList.filter((o) => o.nama_obat).map((o) => [normTeks(o.nama_obat), o]));
-    const distList = typeof repo.daftarDistributor === 'function' ? await repo.daftarDistributor() : [];
-    const defaultDistId = distList[0] ? distList[0].id : null;
 
     // Validasi awal & pengelompokan item per (distributor_id, tanggal_masuk)
     const itemNormal = [];
@@ -163,7 +161,14 @@ function buatRouterMaster({ repo, bisnis, auth }) {
         ]);
       }
 
-      const distId = it.distributor_id || body.distributor_id || (obatCocok && obatCocok.distributor_id) || defaultDistId;
+      // Distributor wajib dari faktur (per item atau level faktur). Tidak ditebak dari obat/PBF pertama,
+      // karena aturan retur tiap PBF berbeda dan batas retur akan salah tanpa terlihat.
+      const distId = String(it.distributor_id || body.distributor_id || '').trim();
+      if (!distId) {
+        throw new GalatBisnis(400, 'ERR_VALIDASI', 'Validasi input gagal', [
+          { field: `items[${i}].distributor_id`, pesan: 'Distributor (PBF) wajib diisi' },
+        ]);
+      }
       const tglMasuk = it.tanggal_masuk || body.tanggal_masuk || pengaturan.tanggal_acuan;
       itemNormal.push({
         asli: it,

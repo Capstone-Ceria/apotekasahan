@@ -29,6 +29,8 @@ export function FakturInputPage({ onBatchSaved }) {
   const [items, setItems] = useState([]);
   const [tanggalMasuk, setTanggalMasuk] = useState('2026-10-31');
   const [catatan, setCatatan] = useState('');
+  // true selama tabel berisi data dari tombol "Contoh": data ini bukan faktur asli dan tidak boleh disimpan
+  const [isDataContoh, setIsDataContoh] = useState(false);
 
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -46,7 +48,7 @@ export function FakturInputPage({ onBatchSaved }) {
       ]);
       setDistributors(dList);
       setObatList(oList);
-      if (dList.length > 0) setSelectedDistributorId(dList[0].id);
+      // Distributor tidak dipilih otomatis: aturan retur tiap PBF berbeda, jadi user wajib memilih sendiri
       if (settings?.tanggal_acuan) setTanggalMasuk(settings.tanggal_acuan);
     } catch (e) {
       console.error('Gagal memuat master data:', e);
@@ -66,14 +68,13 @@ export function FakturInputPage({ onBatchSaved }) {
         metode: res.metode,
         pesan: res.pesan,
       });
-      if (res.data?.distributor_id) {
-        const validDist = distributors.some((d) => String(d.id) === String(res.data.distributor_id));
-        setSelectedDistributorId(validDist ? res.data.distributor_id : (distributors[0]?.id || ''));
+      // Hanya ganti pilihan PBF bila berkas menyebut distributor yang dikenali; selain itu biarkan user memilih
+      if (distributors.some((d) => String(d.id) === String(res.data?.distributor_id))) {
+        setSelectedDistributorId(res.data.distributor_id);
       }
       setItems(Array.isArray(res.data?.items) ? res.data.items : []);
-      if (res.data?.nomor_faktur) {
-        setCatatan(`Faktur No: ${res.data.nomor_faktur}`);
-      }
+      setIsDataContoh(false);
+      setCatatan(res.data?.nomor_faktur ? `Faktur No: ${res.data.nomor_faktur}` : '');
     } catch (e) {
       setErrorMsg(
         e.message || 'Gagal membaca berkas. Silakan gunakan templat CSV atau tambah baris manual.'
@@ -92,11 +93,12 @@ export function FakturInputPage({ onBatchSaved }) {
       setExtractionInfo({
         fileName: 'Contoh_Faktur_PBF.jpg',
         metode: res.metode || 'Contoh (Demo)',
-        pesan: res.pesan || 'Data contoh berhasil dimuat ke tabel koreksi.',
+        pesan: res.pesan || 'Data contoh untuk demo, tidak bisa disimpan ke inventori.',
       });
       const validDist = distributors.some((d) => String(d.id) === String(res.data.distributor_id));
       setSelectedDistributorId(validDist ? res.data.distributor_id : (distributors[0]?.id || ''));
       setItems(res.data.items);
+      setIsDataContoh(true);
       setCatatan(`Faktur: ${res.data.nomor_faktur}`);
     } catch {
       setErrorMsg('Terjadi kendala saat memuat contoh faktur.');
@@ -143,29 +145,39 @@ export function FakturInputPage({ onBatchSaved }) {
     setItems(updated);
   };
 
+  // Baris manual dimulai kosong (tanpa nomor batch acak / ED / harga karangan) supaya semua diisi dari faktur asli
   const handleAddRow = () => {
-    const defaultObat = obatList[0] || {
-      id: '',
-      nama_obat: 'Obat Baru',
-      satuan: 'box',
-      harga_beli_ref: 25000,
-    };
     setItems([
       ...items,
       {
-        obat_id: defaultObat.id,
-        nama_obat: defaultObat.nama_obat || defaultObat.nama || 'Obat Baru',
-        nomor_batch: 'BATCH-' + Math.floor(1000 + Math.random() * 9000),
-        tanggal_kedaluwarsa: '2027-10-01',
-        jumlah: 10,
-        harga_beli_satuan: defaultObat.harga_beli_ref > 0 ? defaultObat.harga_beli_ref : 25000,
-        satuan: defaultObat.satuan || 'box',
+        obat_id: '',
+        nama_obat: '',
+        nomor_batch: '',
+        tanggal_kedaluwarsa: '',
+        jumlah: '',
+        harga_beli_satuan: '',
+        satuan: 'box',
       },
     ]);
   };
 
   const handleRemoveRow = (index) => {
-    setItems(items.filter((_, i) => i !== index));
+    const sisa = items.filter((_, i) => i !== index);
+    setItems(sisa);
+    if (sisa.length === 0) {
+      setIsDataContoh(false);
+      setExtractionInfo(null);
+    }
+  };
+
+  const handleKosongkanTabel = () => {
+    setItems([]);
+    // Distributor dari data contoh ikut dilepas supaya tidak terbawa ke faktur asli
+    if (isDataContoh) setSelectedDistributorId('');
+    setIsDataContoh(false);
+    setExtractionInfo(null);
+    setCatatan('');
+    setErrorMsg('');
   };
 
   const handleExportDraftCsv = () => {
@@ -190,8 +202,16 @@ export function FakturInputPage({ onBatchSaved }) {
   };
 
   const handleSaveBatches = async () => {
+    if (isDataContoh) {
+      setErrorMsg('Data contoh tidak bisa disimpan. Kosongkan tabel lalu unggah faktur asli atau isi manual.');
+      return;
+    }
     if (items.length === 0) {
       setErrorMsg('Tabel item obat masih kosong. Tambahkan minimal 1 obat.');
+      return;
+    }
+    if (!selectedDistributorId) {
+      setErrorMsg('Pilih distributor (PBF) dulu. Batas retur dihitung dari aturan PBF yang dipilih.');
       return;
     }
 
@@ -349,7 +369,7 @@ export function FakturInputPage({ onBatchSaved }) {
               </button>
             </div>
             <p className="text-[11px] text-slate-500 text-center sm:text-left">
-              Otomatis baca foto faktur, tabel Excel/CSV, Word (.docx), atau isi manual langsung di bawah.
+              Baca foto faktur (butuh Token AI), tabel Excel/CSV, Word (.docx), atau isi manual langsung di bawah.
             </p>
           </div>
 
@@ -407,6 +427,9 @@ export function FakturInputPage({ onBatchSaved }) {
               onChange={(e) => setSelectedDistributorId(e.target.value)}
               className="w-full text-xs h-11 sm:h-10 px-3 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-semibold"
             >
+              <option value="" disabled>
+                Pilih distributor...
+              </option>
               {distributors.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.nama} ({d.aturan_retur_bulan ? `Retur H-${d.aturan_retur_bulan} bln` : 'Tanpa retur'})
@@ -441,6 +464,25 @@ export function FakturInputPage({ onBatchSaved }) {
           </div>
         </div>
       </div>
+
+      {isDataContoh && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <div className="flex items-start gap-2.5 flex-1">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>
+              <strong>Ini data contoh, bukan dari faktur asli.</strong> Data ini hanya untuk demo dan tidak bisa
+              disimpan ke inventori.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleKosongkanTabel}
+            className="shrink-0 px-3 min-h-[40px] rounded-xl border border-amber-300 bg-white hover:bg-amber-100 text-amber-800 font-bold transition"
+          >
+            Kosongkan Tabel
+          </button>
+        </div>
+      )}
 
       {/* Tabel Koreksi Rincian Batch Obat */}
       <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-2xs">
@@ -692,11 +734,14 @@ export function FakturInputPage({ onBatchSaved }) {
             <button
               type="button"
               onClick={handleSaveBatches}
-              disabled={isProcessing}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm shadow-emerald-600/20 active:scale-95 disabled:opacity-60 w-full sm:w-auto"
+              disabled={isProcessing || isDataContoh}
+              title={isDataContoh ? 'Data contoh tidak bisa disimpan' : undefined}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm shadow-emerald-600/20 active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed w-full sm:w-auto"
             >
               <Save className="w-4 h-4" />
-              <span>{isProcessing ? 'Menyimpan...' : 'Simpan ke Inventori'}</span>
+              <span>
+                {isProcessing ? 'Menyimpan...' : isDataContoh ? 'Data Contoh (Tidak Bisa Disimpan)' : 'Simpan ke Inventori'}
+              </span>
             </button>
           </div>
         )}

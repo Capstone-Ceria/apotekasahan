@@ -7,7 +7,7 @@ import { BatchActionModal } from '../components/retur/BatchActionModal';
 import { BeritaAcaraModal } from '../components/retur/BeritaAcaraModal';
 import { FilterBatchModal, CreateFolderModal } from '../components/inventori/InventoriModals';
 import { ProductBatchDetail } from '../components/inventori/ProductBatchDetail';
-import { exportToExcelCsv, parseUploadedDocument } from '../utils/fileTools';
+import { exportToExcelCsv, parseUploadedDocument, matchDistributorId } from '../utils/fileTools';
 import { formatRupiah } from '../utils/formatters';
 import {
   DEFAULT_RACK_FOLDERS,
@@ -443,15 +443,43 @@ export function InventoriBatchPage({
         setImportNotice({ type: 'error', text: 'Tidak ada baris batch yang dibaca.' });
         return;
       }
-      const validDist = distributors.some(
-        (d) => String(d.id) === String(parsed.data?.distributor_id)
-      );
-      const distId = validDist
+      // Impor di sini langsung tersimpan tanpa tabel koreksi, jadi tolak bila ada kolom yang tidak terbaca
+      const barisKurang = parsedItems.findIndex((it) => {
+        const harga = String(it.harga_beli_satuan ?? '').trim();
+        return (
+          (!it.obat_id && !String(it.nama_obat || '').trim()) ||
+          !String(it.nomor_batch || '').trim() ||
+          !it.tanggal_kedaluwarsa ||
+          !(Number(it.jumlah) > 0) ||
+          harga === '' ||
+          !(Number(harga) >= 0)
+        );
+      });
+      if (barisKurang !== -1) {
+        setImportNotice({
+          type: 'error',
+          text: `Baris ke-${barisKurang + 1} belum lengkap (nama obat, nomor batch, tanggal kedaluwarsa, jumlah, atau harga). Tidak ada yang disimpan; perbaiki berkas atau impor lewat halaman Input Faktur.`,
+        });
+        return;
+      }
+      // PBF per baris (kolom "Distributor (PBF)"), lalu PBF tingkat berkas. Tidak ditebak ke PBF pertama.
+      const distBerkas = distributors.some((d) => String(d.id) === String(parsed.data?.distributor_id))
         ? parsed.data.distributor_id
-        : distributors[0]?.id || 'D01';
-      const payload = parsedItems.map((it) => ({
+        : '';
+      const distPerBaris = parsedItems.map(
+        (it) => matchDistributorId(it.nama_distributor_raw, distributors) || distBerkas
+      );
+      const tanpaPbf = distPerBaris.findIndex((id) => !id);
+      if (tanpaPbf !== -1) {
+        setImportNotice({
+          type: 'error',
+          text: `Baris ke-${tanpaPbf + 1}: Distributor (PBF) tidak dikenali. Isi kolom "Distributor (PBF)" di berkas (lihat Template), atau impor lewat halaman Input Faktur. Tidak ada yang disimpan.`,
+        });
+        return;
+      }
+      const payload = parsedItems.map((it, idx) => ({
         ...it,
-        distributor_id: distId,
+        distributor_id: distPerBaris[idx],
         tanggal_masuk: tanggalAcuan || new Date().toISOString().split('T')[0],
         keterangan: `Impor massal (${file.name})`,
       }));

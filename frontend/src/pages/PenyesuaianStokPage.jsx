@@ -162,7 +162,9 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
       });
       if (found) return found.id;
     }
-    return fallbackId || distributors[0]?.id || 'D01';
+    // Tidak ditebak ke PBF pertama: kosong berarti backend memakai PBF langganan obat,
+    // atau menolak baris batch baru itu bila obatnya belum punya PBF.
+    return fallbackId || '';
   };
 
   // Mengunggah dokumen apa saja (Excel, CSV, Word, PDF, Foto, JSON, TXT) ke mode Impor Massal
@@ -174,7 +176,7 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
     try {
       const res = await parseUploadedDocument(file, obatList, distributors);
       const list = Array.isArray(res.data?.items) ? res.data.items : [];
-      const fallbackDist = res.data?.distributor_id || distributors[0]?.id || 'D01';
+      const fallbackDist = res.data?.distributor_id || '';
       setImportedItems(
         list.map((it) => ({
           ...it,
