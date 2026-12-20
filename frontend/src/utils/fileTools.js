@@ -539,7 +539,7 @@ function mapOcrServerResult(data, obatList = [], distributors = []) {
  * kegagalan OCR dilempar sebagai error agar UI menampilkan pesan jelas.
  * Tidak pernah mengisi data contoh/simulasi.
  */
-export async function parseUploadedDocument(file, obatList = [], distributors = []) {
+export async function parseUploadedDocument(file, obatList = [], distributors = [], { mode = 'faktur' } = {}) {
   const name = (file?.name || '').toLowerCase();
   const mime = file?.type || 'application/octet-stream';
   const isImage = mime.startsWith('image/') || /\.(jpg|jpeg|png|webp)$/i.test(name);
@@ -552,14 +552,16 @@ export async function parseUploadedDocument(file, obatList = [], distributors = 
   // Alur gambar atau PDF: selalu panggil OCR server-side (Gemini di AI service).
   // Tanpa fallback ke data simulasi; kegagalan dilempar sebagai error yang jelas.
   if (isImage || isPdf) {
-    const hasil = await api.ekstrakFakturFoto(file);
+    const hasil = await api.ekstrakFakturFoto(file, { mode });
     if (!hasil || !hasil.sukses) {
       throw new Error((hasil && hasil.pesan) || 'Layanan OCR gagal memproses faktur.');
     }
     const mapped = mapOcrServerResult(hasil.data, obatList, distributors);
     if (!mapped.items.length) {
       throw new Error(
-        `Faktur "${file.name}" terbaca, tetapi tidak ada baris obat yang dikenali. Coba foto ulang dengan pencahayaan lebih jelas atau isi manual.`
+        mode === 'kartu_stok'
+          ? 'Teks kartu stok tidak terbaca jelas. Silakan foto ulang lebih jelas atau isi stok fisik secara manual.'
+          : 'Teks tidak terbaca jelas. Silakan lengkapi lewat form manual di bawah.'
       );
     }
     return {

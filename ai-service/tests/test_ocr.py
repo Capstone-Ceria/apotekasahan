@@ -89,6 +89,24 @@ class UnitOcrService(unittest.TestCase):
         with self.assertRaises(LayananOCRException):
             ocr_service.extract_faktur_from_image(b"gambar", mime_type="text/plain")
 
+    def test_prompt_dipilih_sesuai_mode(self):
+        for mode, harus_ada, tidak_ada in [
+            ("faktur", "faktur pembelian", "SISA STOK TERAKHIR"),
+            ("kartu_stok", "SISA STOK TERAKHIR", "foto kartu stok atau catatan persediaan"),
+        ]:
+            with self.subTest(mode=mode):
+                fake_models = FakeModels(response=FakeResponse(json.dumps(CONTOH_HASIL)))
+                with patch.object(ocr_service, "_buat_client", return_value=FakeClient(fake_models)):
+                    ocr_service.extract_faktur_from_image(b"gambar", mime_type="image/png", mode=mode)
+                prompt = fake_models.panggilan[0]["contents"][1]
+                self.assertIn(harus_ada, prompt)
+                self.assertNotIn(tidak_ada, prompt)
+                self.assertIn("JANGAN menebak", prompt)
+
+    def test_mode_tidak_dikenal_ditolak(self):
+        with self.assertRaises(LayananOCRException):
+            ocr_service.extract_faktur_from_image(b"gambar", mode="resep")
+
     def test_pemetaan_error_gemini(self):
         kasus = [
             (Exception("Error 429 RESOURCE_EXHAUSTED quota"), KuotaOCRException),
@@ -141,8 +159,9 @@ class EndpointOcrFaktur(unittest.TestCase):
     def test_content_type_kosong_ditebak_dari_ekstensi(self):
         tertangkap = {}
 
-        def fake_extract(data, mime_type="image/jpeg"):
+        def fake_extract(data, mime_type="image/jpeg", mode="faktur"):
             tertangkap["mime"] = mime_type
+            tertangkap["mode"] = mode
             return CONTOH_HASIL
 
         with patch.object(main, "extract_faktur_from_image", side_effect=fake_extract):
@@ -152,6 +171,31 @@ class EndpointOcrFaktur(unittest.TestCase):
             )
         self.assertEqual(r.status_code, 200)
         self.assertEqual(tertangkap["mime"], "image/jpeg")
+        self.assertEqual(tertangkap["mode"], "faktur")
+
+    def test_mode_kartu_stok_diteruskan_dan_mode_asing_ditolak(self):
+        tertangkap = {}
+
+        def fake_extract(data, mime_type="image/jpeg", mode="faktur"):
+            tertangkap["mode"] = mode
+            return CONTOH_HASIL
+
+        with patch.object(main, "extract_faktur_from_image", side_effect=fake_extract):
+            r = self.client.post(
+                "/ocr-faktur",
+                files={"file": ("kartu.jpg", b"isi", "image/jpeg")},
+                data={"mode": "kartu_stok"},
+            )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(tertangkap["mode"], "kartu_stok")
+        self.assertEqual(r.json()["mode"], "kartu_stok")
+
+        r = self.client.post(
+            "/ocr-faktur",
+            files={"file": ("kartu.jpg", b"isi", "image/jpeg")},
+            data={"mode": "resep"},
+        )
+        self.assertEqual(r.status_code, 400)
 
     def test_mime_tidak_didukung_dan_file_kosong(self):
         r = self.client.post("/ocr-faktur", files={"file": ("a.txt", b"halo", "text/plain")})

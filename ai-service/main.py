@@ -3,13 +3,15 @@ import os
 from typing import List, Optional
 import joblib
 import pandas as pd
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from ocr_service import (
     KonfigurasiOCRException,
     KuotaOCRException,
     LayananOCRException,
+    MODE_FAKTUR,
+    MODE_OCR,
     OCRException,
     TimeoutOCRException,
     extract_faktur_from_image,
@@ -195,9 +197,17 @@ def predict_risk_batch(
 @app.post("/ocr-faktur")
 async def scan_faktur(
     file: UploadFile = File(...),
+    mode: str = Form(MODE_FAKTUR),
     x_internal_secret: Optional[str] = Header(default=None),
 ):
     _verifikasi_secret(x_internal_secret)
+
+    mode = (mode or MODE_FAKTUR).strip().lower()
+    if mode not in MODE_OCR:
+        raise HTTPException(
+            status_code=400,
+            detail="Mode OCR tidak dikenal. Gunakan 'faktur' atau 'kartu_stok'.",
+        )
 
     mime = (file.content_type or "").lower().strip()
     if mime in ("", "application/octet-stream"):
@@ -225,10 +235,11 @@ async def scan_faktur(
                 status_code=413,
                 detail=f"Ukuran berkas terlalu besar (maksimal {MAX_OCR_BYTES // (1024 * 1024)} MB).",
             )
-        hasil = extract_faktur_from_image(file_bytes, mime_type=mime)
+        hasil = extract_faktur_from_image(file_bytes, mime_type=mime, mode=mode)
         return {
             "status": "success",
             "filename": file.filename,
+            "mode": mode,
             "data": hasil,
         }
     except HTTPException:

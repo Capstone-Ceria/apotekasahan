@@ -174,7 +174,8 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
     setSuccessMsg('');
     setIsParsingDoc(true);
     try {
-      const res = await parseUploadedDocument(file, obatList, distributors);
+      // Foto kartu stok dibaca dengan mode khusus: jumlah = sisa akhir, bukan jumlah masuk
+      const res = await parseUploadedDocument(file, obatList, distributors, { mode: 'kartu_stok' });
       const list = Array.isArray(res.data?.items) ? res.data.items : [];
       const fallbackDist = res.data?.distributor_id || '';
       setImportedItems(

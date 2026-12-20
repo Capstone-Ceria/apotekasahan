@@ -1,0 +1,5 @@
+# Dependensi tambahan untuk melatih/evaluasi model (train_model.py, evaluasi_model.py, evaluasi_ocr.py).
+# Tidak dipasang di image Docker produksi.
+-r requirements.txt
+openpyxl
+matplotlib

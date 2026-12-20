@@ -117,6 +117,8 @@ Metrik terbaru dihasilkan oleh `python evaluasi_model.py` (laporan lengkap: [`EV
    source .venv/bin/activate
 
    pip install -r requirements.txt
+   # Untuk melatih ulang / evaluasi model (openpyxl, matplotlib):
+   pip install -r requirements-dev.txt
    ```
 3. Buat file `.env` di `ai-service/` (jangan di-commit):
    ```env

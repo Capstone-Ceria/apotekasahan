@@ -400,7 +400,8 @@ export function buatLiveApi({
 
     // Ekstraksi faktur: foto/PDF dikirim ke backend -> FastAPI /ocr-faktur (Gemini server-side).
     // `file == null` hanya untuk tombol Contoh (demo eksplisit) tanpa memanggil AI.
-    async ekstrakFakturFoto(file) {
+    // opsi.mode: 'faktur' (default) atau 'kartu_stok' (Stok Opname: jumlah = sisa akhir).
+    async ekstrakFakturFoto(file, { mode = 'faktur' } = {}) {
       if (!file) {
         const [distList, obatList] = await Promise.all([
           this.getDistributors().catch(() => []),
@@ -440,6 +441,7 @@ export function buatLiveApi({
           filename: file.name || 'faktur',
           content_type: file.type || '',
           data_base64: base64,
+          mode,
         },
       });
       const data = mapOcrFakturKeForm(res.data);

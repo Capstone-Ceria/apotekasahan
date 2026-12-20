@@ -105,6 +105,37 @@ test('proxy meneruskan file ke FastAPI dengan X-Internal-Secret dan memetakan re
   assert.equal(r.body.sukses, true);
   assert.equal(r.body.data.items[0].no_batch, 'AMX-1');
   assert.equal(r.body.meta.filename, 'faktur.png');
+  assert.equal(tertangkap.init.body.get('mode'), 'faktur');
+  assert.equal(r.body.meta.mode, 'faktur');
+});
+
+test('mode kartu_stok diteruskan ke FastAPI, mode asing ditolak tanpa memanggil AI', async () => {
+  let mode = null;
+  let jumlahPanggilan = 0;
+  const a = app({
+    izinkanHeaderPeran: true,
+    ocrBaseUrl: 'http://ai.test',
+    ocrFetchFn: async (_url, init) => {
+      jumlahPanggilan += 1;
+      mode = init.body.get('mode');
+      return responsUpstream(200, { status: 'success', data: { items: [] } });
+    },
+  });
+  const r = await request(a)
+    .post('/api/v1/faktur/ekstrak')
+    .set(AUTH)
+    .send(bodyFaktur({ mode: 'kartu_stok' }))
+    .expect(200);
+  assert.equal(mode, 'kartu_stok');
+  assert.equal(r.body.meta.mode, 'kartu_stok');
+
+  const salah = await request(a)
+    .post('/api/v1/faktur/ekstrak')
+    .set(AUTH)
+    .send(bodyFaktur({ mode: 'resep' }))
+    .expect(400);
+  assert.equal(salah.body.error_kode, 'ERR_VALIDASI');
+  assert.equal(jumlahPanggilan, 1);
 });
 
 test('menerima content_type kosong dengan menebak dari ekstensi nama berkas', async () => {
