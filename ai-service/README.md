@@ -150,8 +150,14 @@ python -m unittest discover -s tests -v
 
 # Smoke test manual memakai foto faktur dummy (memanggil Gemini sungguhan)
 curl.exe -X POST http://127.0.0.1:8002/ocr-faktur -F "file=@test_faktur.png;type=image/png"
+
+# Evaluasi akurasi terhadap ground truth (memanggil Gemini, simpan prediksi)
+python evaluasi_ocr.py --dir ocr_eval --simpan-prediksi --output OCR_EVALUASI.md
+
+# Nilai ulang tanpa kuota memakai prediksi tersimpan
+python evaluasi_ocr.py --dir ocr_eval --offline
 ```
-Tes memakai `tests/test_ocr.py`: memvalidasi parsing skema, pemetaan error Gemini (kuota/API key/timeout/skema), validasi MIME, fallback ekstensi, batas ukuran, `X-Internal-Secret`, dan kode HTTP `400/413/429/502/503/504`.
+Tes memakai `tests/test_ocr.py` dan `tests/test_evaluasi_ocr.py` (total 18 tes): memvalidasi parsing skema, pemetaan error Gemini (kuota/API key/timeout/skema), validasi MIME, fallback ekstensi, batas ukuran, `X-Internal-Secret`, kode HTTP `400/413/429/502/503/504`, serta logika pencocokan field/ground truth. `ocr_eval/ground_truth.json` dapat ditambah foto faktur lain beserta label manualnya untuk mengukur akurasi field dan item recall/precision/F1 (hasil terbaru 1 gambar: header 4/4, item P/R/F1 = 1,0).
 
 ---
 
@@ -170,7 +176,11 @@ ai-service/
 ├── features.py          # Satu sumber pipeline: 13 fitur, fitur turunan, label, time-based split
 ├── train_model.py       # Latih & bandingkan model, simpan model_risk.joblib + feature_importance.png
 ├── evaluasi_model.py    # Tulis laporan EVALUASI_MODEL.md dari pipeline yang sama
+├── evaluasi_ocr.py      # Ukur akurasi OCR terhadap ground_truth.json (field & item)
 ├── tests/test_ocr.py    # 12 tes unit/endpoint OCR (mock Gemini)
+├── tests/test_evaluasi_ocr.py # 6 tes logika evaluasi OCR
+├── ocr_eval/ground_truth.json # Label manual gambar uji OCR
+├── OCR_EVALUASI.md      # Laporan akurasi OCR terbaru
 ├── model_risk.joblib    # Model terlatih (Random Forest) + metadata
 ├── EVALUASI_MODEL.md    # Laporan detail metrik evaluasi & keterbatasan model
 ├── requirements.txt     # Daftar dependensi Python

@@ -1,0 +1,29 @@
+{
+  "nama_supplier": "PT KIMIA FARMA TRADING (PBF)",
+  "no_faktur": "INV-2026-00981",
+  "tanggal_faktur": "2026-12-06",
+  "tanggal_jatuh_tempo": "2027-01-05",
+  "total_faktur": 310000.0,
+  "items": [
+    {
+      "nama_obat": "Paracetamol 500mg",
+      "no_batch": "B2409A",
+      "tanggal_expired": "2027-12-01",
+      "qty_masuk": 10,
+      "satuan": "Box",
+      "harga_satuan": 25000.0,
+      "diskon_persen": 0.0,
+      "subtotal": 250000.0
+    },
+    {
+      "nama_obat": "Amoxicillin 500mg",
+      "no_batch": "AMX881",
+      "tanggal_expired": "2027-08-01",
+      "qty_masuk": 5,
+      "satuan": "Strip",
+      "harga_satuan": 12000.0,
+      "diskon_persen": 0.0,
+      "subtotal": 60000.0
+    }
+  ]
+}
