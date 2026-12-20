@@ -1,6 +1,6 @@
 # Desain Database
 
-## Sistem Pemantauan Stok dan Kedaluwarsa - Apotek Asahan Farma
+## Sistem Pemantauan Stok dan Kedaluwarsa (Apotek Asahan Farma)
 
 ---
 

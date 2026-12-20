@@ -11,7 +11,7 @@
 | **Terakhir Revisi**| 18 November 2026                                |
 | **Penulis**        | Tim Pengembang SIMAAF                           |
 | **Klien / PIC**    | Bu Anni (Komisaris, Apotek Asahan Farma)         |
-| **Status**         | Draft - Menunggu Persetujuan Klien               |
+| **Status**         | Draft (Menunggu Persetujuan Klien)               |
 
 ---
 
@@ -22,7 +22,7 @@
 | 0.1   | 10 November 2026 | Tim Pengembang       | Draft awal setelah sesi wawancara pertama dengan Bu Anni                                                      |
 | 0.2   | 12 November 2026 | Tim Pengembang       | Penambahan detail modul batch dan retur berdasarkan observasi lapangan di apotek                               |
 | 0.9   | 15 November 2026 | Tim Pengembang       | Revisi menyeluruh, penambahan matriks kebutuhan, penyesuaian prioritas setelah diskusi internal               |
-| 1.0   | 18 November 2026 | Tim Pengembang       | Finalisasi draft v1.0 - perbaikan tabel database, penambahan kebutuhan non-fungsional, siap review klien     |
+| 1.0   | 18 November 2026 | Tim Pengembang       | Finalisasi draft v1.0: perbaikan tabel database, penambahan kebutuhan non-fungsional, siap review klien     |
 
 > *Catatan: Versi ini masih berstatus draft dan akan disesuaikan kembali setelah mendapat feedback dari Bu Anni. Beberapa bagian (terutama soal kebijakan retur supplier) mungkin perlu dikonfirmasi ulang karena setiap supplier punya ketentuan yang berbeda-beda.*
 
@@ -34,11 +34,11 @@
 
 Apotek Asahan Farma berlokasi di Jl. Imam Bonjol No.331, Kisaran Timur, Kabupaten Asahan, Sumatera Utara 21211. Apotek ini telah beroperasi sejak tahun 2022 dengan NIB 1210210063257 dan saat ini dikelola oleh Bu Anni selaku Komisaris, dengan total 4 orang karyawan yang terdiri dari apoteker dan tenaga kasir.
 
-Berdasarkan hasil wawancara dengan Bu Anni selaku Komisaris pada 10 November 2026, diperoleh gambaran bahwa operasional pencatatan stok obat di apotek masih dilakukan secara manual menggunakan Microsoft Excel. Yang cukup mengejutkan adalah pembaruan data stok di file Excel tersebut hanya dilakukan kurang lebih setahun sekali - artinya selama berbulan-bulan, data stok yang tercatat di komputer tidak mencerminkan kondisi stok sebenarnya di rak dan gudang.
+Berdasarkan hasil wawancara dengan Bu Anni selaku Komisaris pada 10 November 2026, diperoleh gambaran bahwa operasional pencatatan stok obat di apotek masih dilakukan secara manual menggunakan Microsoft Excel. Yang cukup mengejutkan adalah pembaruan data stok di file Excel tersebut hanya dilakukan kurang lebih setahun sekali, artinya selama berbulan-bulan, data stok yang tercatat di komputer tidak mencerminkan kondisi stok sebenarnya di rak dan gudang.
 
 Dari pengamatan langsung di lapangan yang kami lakukan pada 11 November 2026, kami menemukan beberapa kondisi yang cukup memprihatinkan:
 
-1. **Ketidaksesuaian stok catatan vs stok fisik.** Ketika kami coba mencocokkan beberapa item obat populer antara data Excel dengan jumlah fisik di rak, hampir semuanya tidak cocok. Selisihnya bervariasi - ada yang lebih, ada yang kurang. Bu Anni sendiri mengakui bahwa "sudah lama tidak diupdate" datanya.
+1. **Ketidaksesuaian stok catatan vs stok fisik.** Ketika kami coba mencocokkan beberapa item obat populer antara data Excel dengan jumlah fisik di rak, hampir semuanya tidak cocok. Selisihnya bervariasi, ada yang lebih, ada yang kurang. Bu Anni sendiri mengakui bahwa "sudah lama tidak diupdate" datanya.
 
 2. **Obat kedaluwarsa terbuang percuma.** Ini yang paling menyakitkan secara finansial. Karena tidak ada sistem yang melacak tanggal kedaluwarsa per batch, beberapa obat baru diketahui sudah expired saat ditemukan di gudang atau ketika pelanggan komplain. Sebagian obat yang mendekati kedaluwarsa seharusnya bisa diretur ke supplier, tapi karena terlambat diketahui, sudah melewati batas waktu retur. Bu Anni menyebut kerugian dari obat expired ini "lumayan banyak" meskipun beliau tidak bisa menyebutkan angka pastinya.
 
@@ -46,7 +46,7 @@ Dari pengamatan langsung di lapangan yang kami lakukan pada 11 November 2026, ka
 
 4. **Tidak ada mekanisme tracking batch.** Obat yang masuk dari supplier tidak dicatat per batch dan per tanggal kedaluwarsa, sehingga prinsip FEFO (First Expired First Out) tidak bisa dijalankan dengan baik.
 
-Melihat kondisi ini, kami mengusulkan pembangunan Sistem Manajemen Inventori Apotek Asahan Farma (SIMAAF) - sebuah aplikasi berbasis web yang dirancang khusus untuk mengatasi permasalahan-permasalahan di atas. Sistem ini nantinya akan membantu apotek mengelola stok secara real-time, melacak batch dan kedaluwarsa, memberikan alert otomatis, serta menghasilkan laporan-laporan yang dibutuhkan untuk pengambilan keputusan.
+Melihat kondisi ini, kami mengusulkan pembangunan Sistem Manajemen Inventori Apotek Asahan Farma (SIMAAF), sebuah aplikasi berbasis web yang dirancang khusus untuk mengatasi permasalahan-permasalahan di atas. Sistem ini nantinya akan membantu apotek mengelola stok secara real-time, melacak batch dan kedaluwarsa, memberikan alert otomatis, serta menghasilkan laporan-laporan yang dibutuhkan untuk pengambilan keputusan.
 
 *Catatan: Fitur tracking kedaluwarsa dan alert otomatis menjadi prioritas utama mengingat kerugian akibat obat kedaluwarsa yang terbuang cukup signifikan bagi usaha skala UMKM seperti Apotek Asahan Farma.*
 
@@ -85,21 +85,21 @@ Yang **tidak** termasuk dalam ruang lingkup versi pertama ini:
 | ------------------ | ------------------------------------------------------------------------------------------------- |
 | SIMAAF             | Sistem Manajemen Inventori Apotek Asahan Farma                                                    |
 | SRS                | Software Requirements Specification / Spesifikasi Kebutuhan Perangkat Lunak                       |
-| FEFO               | First Expired First Out - metode pengeluaran barang dimana yang paling dekat kedaluwarsanya keluar duluan |
+| FEFO               | First Expired First Out: metode pengeluaran barang dimana yang paling dekat kedaluwarsanya keluar duluan |
 | Batch              | Sekumpulan obat dari satu kali produksi yang memiliki nomor batch dan tanggal kedaluwarsa yang sama |
 | Retur              | Pengembalian barang ke supplier karena alasan tertentu (kedaluwarsa, rusak, dll)                   |
 | Stock Opname       | Proses penghitungan fisik stok dan pencocokan dengan data di sistem                               |
-| JWT                | JSON Web Token - mekanisme autentikasi berbasis token                                              |
-| CRUD               | Create, Read, Update, Delete - operasi dasar pengelolaan data                                      |
+| JWT                | JSON Web Token: mekanisme autentikasi berbasis token                                              |
+| CRUD               | Create, Read, Update, Delete: operasi dasar pengelolaan data                                      |
 | API                | Application Programming Interface                                                                  |
-| PIC                | Person In Charge - penanggung jawab                                                                |
+| PIC                | Person In Charge: penanggung jawab                                                                |
 | UMKM               | Usaha Mikro, Kecil, dan Menengah                                                                   |
 | NIB                | Nomor Induk Berusaha                                                                               |
 
 ### 1.5 Referensi
 
-- Hasil wawancara dengan Bu Anni (Komisaris) - 10 November 2026
-- Hasil observasi lapangan di Apotek Asahan Farma - 11 November 2026
+- Hasil wawancara dengan Bu Anni (Komisaris), 10 November 2026
+- Hasil observasi lapangan di Apotek Asahan Farma, 11 November 2026
 - IEEE 830-1998: Recommended Practice for Software Requirements Specifications
 - Peraturan Menteri Kesehatan tentang Standar Pelayanan Kefarmasian di Apotek
 - Standar CDOB (Cara Distribusi Obat yang Baik)
@@ -110,7 +110,7 @@ Yang **tidak** termasuk dalam ruang lingkup versi pertama ini:
 
 ### 2.1 Perspektif Produk
 
-SIMAAF merupakan sistem baru yang berdiri sendiri (*standalone*), bukan merupakan bagian atau perpanjangan dari sistem yang sudah ada. Saat ini Apotek Asahan Farma tidak menggunakan sistem informasi apapun - semua masih manual via spreadsheet, jadi ini benar-benar memulai dari nol.
+SIMAAF merupakan sistem baru yang berdiri sendiri (*standalone*), bukan merupakan bagian atau perpanjangan dari sistem yang sudah ada. Saat ini Apotek Asahan Farma tidak menggunakan sistem informasi apapun. Semua masih manual via spreadsheet, jadi ini benar-benar memulai dari nol.
 
 Sistem ini dibangun berbasis web sehingga bisa diakses melalui browser di komputer desktop, laptop, maupun tablet. Arsitekturnya menggunakan pendekatan client-server dengan REST API sebagai penghubung antara frontend dan backend.
 
@@ -151,7 +151,7 @@ Secara garis besar, SIMAAF terdiri dari 12 modul utama:
 | 6  | Pembelian / Penerimaan Barang| Pencatatan pembelian dari supplier per batch                           |
 | 7  | Penjualan                    | Transaksi penjualan dengan prinsip FEFO                                |
 | 8  | Retur ke Supplier            | Pengembalian obat mendekati/sudah kedaluwarsa                          |
-| 9  | Penyesuaian Stok             | Stock opname - pencocokan stok fisik vs sistem                         |
+| 9  | Penyesuaian Stok             | Stock opname (pencocokan stok fisik vs sistem)                         |
 | 10 | Laporan                      | Laporan stok, penjualan, kedaluwarsa, retur, laba rugi sederhana       |
 | 11 | Notifikasi / Alert           | Peringatan otomatis kedaluwarsa, stok menipis, jadwal retur            |
 | 12 | Pengaturan Sistem            | Konfigurasi parameter sistem                                          |
@@ -164,19 +164,19 @@ Berdasarkan hasil diskusi dengan Bu Anni, terdapat 3 jenis pengguna yang akan me
 - Diwakili oleh Bu Anni sendiri.
 - Memiliki akses penuh ke seluruh modul tanpa terkecuali.
 - Bertanggung jawab atas pengaturan sistem, pengelolaan user, dan monitoring keseluruhan operasional.
-- Tingkat literasi komputer: menengah - terbiasa menggunakan Excel dan WhatsApp, tapi belum pernah menggunakan sistem informasi berbasis web. Jadi antarmuka harus dibuat sesederhana mungkin.
+- Tingkat literasi komputer: menengah (terbiasa menggunakan Excel dan WhatsApp, tapi belum pernah menggunakan sistem informasi berbasis web). Jadi antarmuka harus dibuat sesederhana mungkin.
 
 **2. Apoteker**
 - Tenaga profesional yang bertugas mengelola obat, memverifikasi resep, dan mengelola data batch.
 - Bisa mengakses modul master obat, batch, pembelian, retur, dan stock opname.
 - Biasanya yang paling sering berinteraksi dengan sistem untuk urusan operasional harian.
-- Tingkat literasi komputer: menengah ke atas - sudah terbiasa dengan komputer.
+- Tingkat literasi komputer: menengah ke atas (sudah terbiasa dengan komputer).
 
 **3. Kasir**
 - Bertugas melayani penjualan langsung ke pelanggan.
 - Hanya bisa mengakses modul penjualan dan melihat stok obat (read-only untuk stok).
 - Tidak bisa mengubah data master, batch, atau melakukan stock opname.
-- Tingkat literasi komputer: menengah - butuh antarmuka yang simpel dan cepat untuk proses transaksi.
+- Tingkat literasi komputer: menengah (butuh antarmuka yang simpel dan cepat untuk proses transaksi).
 
 *Catatan: Dengan total 4 karyawan, kemungkinan besar 1 orang berperan sebagai apoteker merangkap beberapa tugas, dan 1-2 orang sebagai kasir. Bu Anni sendiri akan menggunakan akun admin. Jadi awalnya mungkin hanya 3-4 user aktif di sistem.*
 
@@ -185,7 +185,7 @@ Berdasarkan hasil diskusi dengan Bu Anni, terdapat 3 jenis pengguna yang akan me
 **Batasan:**
 - Sistem hanya digunakan untuk satu outlet apotek (Apotek Asahan Farma, Kisaran). Tidak ada fitur multi-cabang di versi ini.
 - Koneksi internet diperlukan untuk mengakses sistem (tidak ada mode offline).
-- Sistem tidak menangani pembayaran elektronik secara langsung - hanya mencatat metode pembayaran (tunai/transfer/QRIS).
+- Sistem tidak menangani pembayaran elektronik secara langsung, melainkan hanya mencatat metode pembayaran (tunai/transfer/QRIS).
 - Laporan laba rugi yang disediakan bersifat sederhana, bukan laporan keuangan standar akuntansi.
 
 **Asumsi:**
@@ -257,7 +257,7 @@ Keterangan prioritas:
 | ----------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- | ------------------ |
 | F-BATCH-001 | Tambah Batch Obat              | Pengguna dapat menambahkan data batch baru untuk suatu obat, meliputi: nomor batch, tanggal produksi, tanggal kedaluwarsa, stok awal, supplier asal, harga beli, dan tanggal masuk.                     | Tinggi    | Admin, Apoteker    |
 | F-BATCH-002 | Lihat Batch per Obat           | Menampilkan seluruh batch yang dimiliki suatu obat, lengkap dengan stok saat ini, tanggal kedaluwarsa, dan status (aktif/habis/expired).                                                                | Tinggi    | Admin, Apoteker    |
-| F-BATCH-003 | Edit Data Batch                | Pengguna dapat mengedit informasi batch (kecuali stok saat ini - stok hanya berubah melalui transaksi pembelian, penjualan, retur, atau stock opname).                                                 | Sedang    | Admin, Apoteker    |
+| F-BATCH-003 | Edit Data Batch                | Pengguna dapat mengedit informasi batch (kecuali stok saat ini, karena stok hanya berubah melalui transaksi pembelian, penjualan, retur, atau stock opname).                                                 | Sedang    | Admin, Apoteker    |
 | F-BATCH-004 | Tracking Kedaluwarsa           | Sistem secara otomatis menghitung dan menampilkan sisa hari menuju kedaluwarsa setiap batch. Batch ditandai dengan kode warna: hijau (>90 hari), kuning (60-90 hari), oranye (30-60 hari), merah (<30 hari). | Tinggi    | Admin, Apoteker    |
 | F-BATCH-005 | Filter Batch Mendekati Kedaluwarsa | Pengguna dapat memfilter dan menampilkan hanya batch-batch yang mendekati kedaluwarsa berdasarkan rentang hari tertentu (misal: batch yang expired dalam 30/60/90 hari ke depan).                        | Tinggi    | Admin, Apoteker    |
 
@@ -295,7 +295,7 @@ Keterangan prioritas:
 | F-JUL-005 | Simpan & Cetak Struk     | Setelah transaksi disimpan, stok batch otomatis berkurang. Kasir bisa mencetak struk penjualan.                                                                                                                                  | Tinggi    | Kasir, Apoteker          |
 | F-JUL-006 | Lihat Riwayat Penjualan  | Menampilkan daftar transaksi penjualan dengan filter (rentang tanggal, kasir). Bisa lihat detail per transaksi.                                                                                                                  | Sedang    | Admin, Apoteker, Kasir   |
 
-*Catatan: Implementasi FEFO (F-JUL-002) harus benar-benar otomatis. Kasir tidak perlu tahu batch mana yang diambil - sistem yang mengatur. Ini fitur kunci yang membedakan SIMAAF dari pencatatan manual.*
+*Catatan: Implementasi FEFO (F-JUL-002) harus benar-benar otomatis. Kasir tidak perlu tahu batch mana yang diambil, karena sistem yang mengatur. Ini fitur kunci yang membedakan SIMAAF dari pencatatan manual.*
 
 ### 3.8 Modul Retur ke Supplier (RET)
 
@@ -307,7 +307,7 @@ Keterangan prioritas:
 | F-RET-004 | Jadwal & Reminder Retur     | Sistem menyimpan tanggal jatuh tempo retur (deadline kapan barang harus dikembalikan ke supplier). Sistem mengirim reminder otomatis sebelum jatuh tempo agar retur tidak terlambat diproses.                                                             | Tinggi    | Admin, Apoteker    |
 | F-RET-005 | Lihat Riwayat Retur         | Menampilkan daftar retur dengan filter (supplier, status, rentang tanggal). Bisa lihat detail per retur.                                                                                                                                                 | Sedang    | Admin, Apoteker    |
 
-*Catatan: Fitur reminder retur (F-RET-004) ini sangat penting. Berdasarkan cerita Bu Anni, beberapa kali obat yang seharusnya bisa diretur jadi tidak bisa karena terlambat - sudah lewat deadline retur dari supplier. "Rugi dobel," kata beliau - obat tidak bisa dijual, tidak bisa diretur juga.*
+*Catatan: Fitur reminder retur (F-RET-004) ini sangat penting. Berdasarkan cerita Bu Anni, beberapa kali obat yang seharusnya bisa diretur jadi tidak bisa karena terlambat dan sudah lewat deadline retur dari supplier. "Rugi dobel," kata beliau, karena obat tidak bisa dijual dan tidak bisa diretur juga.*
 
 ### 3.9 Modul Penyesuaian Stok / Stock Opname (STK)
 
@@ -328,7 +328,7 @@ Keterangan prioritas:
 | F-LAP-004 | Laporan Retur               | Menampilkan laporan retur per supplier per periode. Mencakup status retur, jumlah, dan nilai. Bisa di-export.                                                    | Sedang    | Admin   |
 | F-LAP-005 | Laporan Laba Rugi Sederhana | Menampilkan ringkasan laba rugi sederhana: total penjualan - total harga pokok penjualan (HPP) = laba kotor. Per periode bulanan. Ini bukan laporan akuntansi formal. | Sedang    | Admin   |
 
-*Catatan: Untuk versi awal, laporan laba rugi (F-LAP-005) dibuat sederhana saja. Bu Anni tidak membutuhkan laporan akuntansi yang rumit - beliau cuma ingin tahu "bulan ini untung atau rugi, kira-kira berapa." Kalau nanti butuh yang lebih detail, bisa dikembangkan di versi selanjutnya.*
+*Catatan: Untuk versi awal, laporan laba rugi (F-LAP-005) dibuat sederhana saja. Bu Anni tidak membutuhkan laporan akuntansi yang rumit. Beliau cuma ingin tahu "bulan ini untung atau rugi, kira-kira berapa." Kalau nanti butuh yang lebih detail, bisa dikembangkan di versi selanjutnya.*
 
 ### 3.11 Modul Notifikasi / Alert (NOT)
 
@@ -377,7 +377,7 @@ Keterangan prioritas:
 | -------- | ---------------------------------------------------------------------------------------------------------------- |
 | NF-10    | Antarmuka harus sederhana dan intuitif, mengingat pengguna (terutama Bu Anni dan kasir) belum terbiasa dengan sistem informasi berbasis web. |
 | NF-11    | Pesan error harus jelas dan dalam Bahasa Indonesia, bukan kode error teknis.                                      |
-| NF-12    | Navigasi antar modul harus konsisten - menu sidebar yang selalu terlihat di setiap halaman.                       |
+| NF-12    | Navigasi antar modul harus konsisten, dengan menu sidebar yang selalu terlihat di setiap halaman.                       |
 | NF-13    | Proses input penjualan harus bisa dilakukan dengan cepat (minimal langkah) agar tidak menghambat pelayanan ke pelanggan. |
 
 ### 4.4 Ketersediaan (Availability)
@@ -523,33 +523,33 @@ Tabel berikut merangkum seluruh kebutuhan fungsional yang telah didefinisikan, d
 
 Berikut adalah daftar tabel database yang akan digunakan dalam sistem SIMAAF. Detail kolom lengkap tersedia di dokumen desain database terpisah.
 
-1. **users** - Data pengguna sistem (id, nama, email, password_hash, role, no_telepon, is_active, created_at, updated_at)
-2. **kategori_obat** - Kategori obat (id, nama_kategori, keterangan, created_at)
-3. **satuan** - Satuan obat (id, nama_satuan, created_at)
-4. **suppliers** - Data supplier (id, kode_supplier, nama, alamat, telepon, email, kontak_person, keterangan, is_active, created_at, updated_at)
-5. **obat** - Data master obat (id, kode_obat, nama_obat, kategori_id, satuan_id, jenis, harga_beli_terakhir, harga_jual, stok_minimum, rak_lokasi, keterangan, is_active, created_at, updated_at)
-6. **batch_obat** - Data batch per obat (id, obat_id, nomor_batch, tanggal_produksi, tanggal_kedaluwarsa, stok_awal, stok_saat_ini, supplier_id, harga_beli, tanggal_masuk, keterangan, created_at, updated_at)
-7. **pembelian** - Transaksi pembelian header (id, kode_pembelian, supplier_id, nomor_faktur, tanggal_faktur, tanggal_terima, total_amount, diskon, ppn, grand_total, status, catatan, user_id, created_at, updated_at)
-8. **detail_pembelian** - Detail item pembelian (id, pembelian_id, obat_id, batch_id, jumlah, harga_satuan, diskon_item, subtotal)
-9. **penjualan** - Transaksi penjualan header (id, kode_penjualan, tanggal, nama_pelanggan, no_resep, total_amount, diskon, grand_total, metode_bayar, user_id, catatan, created_at)
-10. **detail_penjualan** - Detail item penjualan (id, penjualan_id, obat_id, batch_id, jumlah, harga_satuan, subtotal)
-11. **retur** - Transaksi retur header (id, kode_retur, supplier_id, tanggal_retur, tanggal_jatuh_tempo_retur, status, total_amount, catatan, user_id, created_at, updated_at)
-12. **detail_retur** - Detail item retur (id, retur_id, obat_id, batch_id, jumlah, alasan, subtotal)
-13. **penyesuaian_stok** - Log stock opname (id, kode_penyesuaian, batch_id, stok_tercatat, stok_fisik, selisih, alasan, user_id, created_at)
-14. **notifikasi** - Data notifikasi (id, judul, pesan, tipe, referensi_id, referensi_tipe, is_read, user_id, created_at)
-15. **pengaturan** - Konfigurasi sistem (id, kunci, nilai, keterangan, updated_at)
+1. **users**: Data pengguna sistem (id, nama, email, password_hash, role, no_telepon, is_active, created_at, updated_at)
+2. **kategori_obat**: Kategori obat (id, nama_kategori, keterangan, created_at)
+3. **satuan**: Satuan obat (id, nama_satuan, created_at)
+4. **suppliers**: Data supplier (id, kode_supplier, nama, alamat, telepon, email, kontak_person, keterangan, is_active, created_at, updated_at)
+5. **obat**: Data master obat (id, kode_obat, nama_obat, kategori_id, satuan_id, jenis, harga_beli_terakhir, harga_jual, stok_minimum, rak_lokasi, keterangan, is_active, created_at, updated_at)
+6. **batch_obat**: Data batch per obat (id, obat_id, nomor_batch, tanggal_produksi, tanggal_kedaluwarsa, stok_awal, stok_saat_ini, supplier_id, harga_beli, tanggal_masuk, keterangan, created_at, updated_at)
+7. **pembelian**: Transaksi pembelian header (id, kode_pembelian, supplier_id, nomor_faktur, tanggal_faktur, tanggal_terima, total_amount, diskon, ppn, grand_total, status, catatan, user_id, created_at, updated_at)
+8. **detail_pembelian**: Detail item pembelian (id, pembelian_id, obat_id, batch_id, jumlah, harga_satuan, diskon_item, subtotal)
+9. **penjualan**: Transaksi penjualan header (id, kode_penjualan, tanggal, nama_pelanggan, no_resep, total_amount, diskon, grand_total, metode_bayar, user_id, catatan, created_at)
+10. **detail_penjualan**: Detail item penjualan (id, penjualan_id, obat_id, batch_id, jumlah, harga_satuan, subtotal)
+11. **retur**: Transaksi retur header (id, kode_retur, supplier_id, tanggal_retur, tanggal_jatuh_tempo_retur, status, total_amount, catatan, user_id, created_at, updated_at)
+12. **detail_retur**: Detail item retur (id, retur_id, obat_id, batch_id, jumlah, alasan, subtotal)
+13. **penyesuaian_stok**: Log stock opname (id, kode_penyesuaian, batch_id, stok_tercatat, stok_fisik, selisih, alasan, user_id, created_at)
+14. **notifikasi**: Data notifikasi (id, judul, pesan, tipe, referensi_id, referensi_tipe, is_read, user_id, created_at)
+15. **pengaturan**: Konfigurasi sistem (id, kunci, nilai, keterangan, updated_at)
 
 ### C. Catatan Penutup dari Tim Pengembang
 
 Dokumen ini masih berstatus **draft v1.0** dan akan difinalisasi setelah mendapat persetujuan dari Bu Anni selaku Komisaris dan PIC dari Apotek Asahan Farma. Beberapa poin yang masih perlu dikonfirmasi:
 
-1. **Kebijakan retur per supplier** - setiap supplier punya aturan retur yang berbeda (ada yang mau terima retur H-30 sebelum expired, ada yang H-90). Perlu data lebih detail dari Bu Anni.
-2. **Jumlah kategori dan item obat** - untuk estimasi data awal yang perlu di-input saat go-live.
-3. **Kebutuhan cetak struk** - apakah menggunakan printer thermal 58mm atau 80mm, atau cukup cetak di kertas A4.
-4. **Jadwal pelatihan** - perlu disepakati kapan pelatihan untuk 4 karyawan dilakukan sebelum go-live.
+1. **Kebijakan retur per supplier**: setiap supplier punya aturan retur yang berbeda (ada yang mau terima retur H-30 sebelum expired, ada yang H-90). Perlu data lebih detail dari Bu Anni.
+2. **Jumlah kategori dan item obat**: untuk estimasi data awal yang perlu di-input saat go-live.
+3. **Kebutuhan cetak struk**: apakah menggunakan printer thermal 58mm atau 80mm, atau cukup cetak di kertas A4.
+4. **Jadwal pelatihan**: perlu disepakati kapan pelatihan untuk 4 karyawan dilakukan sebelum go-live.
 
 Untuk pertanyaan dan feedback, silakan hubungi Tim Pengembang SIMAAF atau langsung koordinasi dengan Bu Anni melalui kontak yang tertera di Lampiran A.
 
 ---
 
-*Dokumen ini disiapkan oleh Tim Pengembang SIMAAF - November 2026*
+*Dokumen ini disiapkan oleh Tim Pengembang SIMAAF, November 2026*

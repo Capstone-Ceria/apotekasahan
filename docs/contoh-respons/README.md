@@ -43,7 +43,7 @@ Dokumen ini mendokumentasikan contoh respons nyata (**sukses** dan **error**) da
 | **`POST /penyesuaian-stok`** | Status HTTP `200`, mengembalikan ringkasan datar (`batch_id`, `jumlah_sebelum`, `jumlah_sesudah`, `selisih`, `alasan`, `skor_risiko_baru`, `status_risiko`, `waktu_penyesuaian`) | Contoh §6.1 memakai `200` (tabel §1.3 menulis `201`), tidak mencantumkan `alasan` dan error `422 ERR_BATCH_TIDAK_AKTIF` | Mengharapkan `{ sukses, data: { batch, log } }` (objek batch lengkap & objek log lengkap). |
 | **Pilihan aturan retur (`PUT /pengaturan/aturan-retur/:id`)** | Hanya `[0, 1, 3, 6]` bulan (`[A-04]`) | Sama (§8.3 / `02-Desain-Database.md` §3.3) | `mockData.js` memiliki distributor beraturan `2` bulan (`DST-006`, `DST-013`) yang ditolak `400` oleh backend default. |
 | **Bahasa pesan validasi error** | `ubahPengaturan`, `ubahAturanRetur`, `penyesuaian` memakai pesan bahasa Indonesia; skema `paramId`, `queryPengingat`, `queryBatch`, `hitungUlangSkor` memakai pesan bawaan Joi (bahasa Inggris, mis. `id must be a number`) | Contoh §1.2 C berbahasa Indonesia | Mode mock frontend melempar `Error` JS lokal, belum mengonsumsi `error_kode`/`detail`. |
-| **JSON rusak (`entity.parse.failed`)** | Handler di `router.js` hanya terpicu bila `express.json()` dipasang di dalam/setelah konteks router yang sama; jika `express.json()` dipasang di root `app` sebelum `app.use('/api/v1', router)`, error parsing ditangani handler error Express di root `app` | §1.2 C mengharapkan JSON `400 ERR_VALIDASI` | - |
+| **JSON rusak (`entity.parse.failed`)** | Handler di `router.js` hanya terpicu bila `express.json()` dipasang di dalam/setelah konteks router yang sama; jika `express.json()` dipasang di root `app` sebelum `app.use('/api/v1', router)`, error parsing ditangani handler error Express di root `app` | §1.2 C mengharapkan JSON `400 ERR_VALIDASI` | N/A |
 
 ---
 
@@ -227,7 +227,7 @@ Dokumen ini mendokumentasikan contoh respons nyata (**sukses** dan **error**) da
 ### 8. `GET /api/v1/batches/:id/penyesuaian`
 - **Berkas:** [`get-batches-id-penyesuaian.json`](./get-batches-id-penyesuaian.json)
 - **Akses:** `admin | karyawan` · **Error di contoh:** `400` `id=abc`, `401` tanpa login.
-- **Status Endpoint:** `🆕 Tambahan Backend` - tidak tercantum sebagai endpoint terpisah di `docs/03-API-Contract.md` (di §4.2 riwayat hanya muncul tertanam di `GET /batches/:id`). Catatan: jika `id` valid secara tipe namun tidak ada di DB, endpoint mengembalikan `200` dengan `data: []`.
+- **Status Endpoint:** `🆕 Tambahan Backend`: tidak tercantum sebagai endpoint terpisah di `docs/03-API-Contract.md` (di §4.2 riwayat hanya muncul tertanam di `GET /batches/:id`). Catatan: jika `id` valid secara tipe namun tidak ada di DB, endpoint mengembalikan `200` dengan `data: []`.
 - **Acuan Frontend:** `api.getRiwayatPenyesuaian()` (mengambil riwayat **semua** batch sekaligus tanpa wrapper, dengan field tambahan `batch_id`, `nama_obat`, `nomor_batch`).
 
 | Field (`data[]`) | Tipe | Penjelasan | Status Kesesuaian |
@@ -239,7 +239,7 @@ Dokumen ini mendokumentasikan contoh respons nyata (**sukses** dan **error**) da
 | `selisih` | `number` | Perubahan stok. | `✅ Sama` |
 | `alasan` | `string \| null` | Alasan penyesuaian. | `✅ Sama` |
 | `petugas` | `string \| null` | Nama petugas yang mencatat. | `✅ Sama` |
-| *(field tidak ada di backend)* | - | `batch_id`, `nama_obat`, `nomor_batch` tidak disertakan karena endpoint khusus satu batch. | `⚠️ Beda Frontend` (`PenyesuaianStokPage.jsx` menampilkan tabel riwayat global lintas batch) |
+| *(field tidak ada di backend)* | N/A | `batch_id`, `nama_obat`, `nomor_batch` tidak disertakan karena endpoint khusus satu batch. | `⚠️ Beda Frontend` (`PenyesuaianStokPage.jsx` menampilkan tabel riwayat global lintas batch) |
 
 ---
 
@@ -286,7 +286,7 @@ Dokumen ini mendokumentasikan contoh respons nyata (**sukses** dan **error**) da
 
 | Field (`data.*`) | Tipe | Penjelasan | Status Kesesuaian |
 | --- | --- | --- | --- |
-| *(seluruh field batch dari `perkayaBatch`)* | - | Sama persis dengan item `GET /batches` (termasuk `tanggal_masuk`, `jumlah_awal`, `harga_beli_satuan`, `nilai_total`, `obat.kode_obat/kategori/stok_minimum`, `distributor.kode/telepon/aturan_retur_bulan`, `status_risiko_tampil`, `sisa_hari_*`, `sudah_kedaluwarsa`, `aktif`, `keterangan`). | `⚠️ Beda Kontrak API` (lebih lengkap dari contoh ringkas §4.2) · `🆕 Tambahan Backend` (belum dipakai frontend) |
+| *(seluruh field batch dari `perkayaBatch`)* | N/A | Sama persis dengan item `GET /batches` (termasuk `tanggal_masuk`, `jumlah_awal`, `harga_beli_satuan`, `nilai_total`, `obat.kode_obat/kategori/stok_minimum`, `distributor.kode/telepon/aturan_retur_bulan`, `status_risiko_tampil`, `sisa_hari_*`, `sudah_kedaluwarsa`, `aktif`, `keterangan`). | `⚠️ Beda Kontrak API` (lebih lengkap dari contoh ringkas §4.2) · `🆕 Tambahan Backend` (belum dipakai frontend) |
 | `riwayat_penyesuaian` | `array<object>` | Daftar log penyesuaian stok (`id`, `tanggal`, `jumlah_sebelum`, `jumlah_sesudah`, `selisih`, `alasan`, `petugas`) urut terbaru. | `✅ Sama` (Kontrak §4.2) |
 
 ---
@@ -313,7 +313,7 @@ Dokumen ini mendokumentasikan contoh respons nyata (**sukses** dan **error**) da
 ### 12. `POST /api/v1/risiko/hitung-ulang`
 - **Berkas:** [`post-risiko-hitung-ulang.json`](./post-risiko-hitung-ulang.json)
 - **Akses:** `admin` · **Error di contoh:** `400` `batch_ids` tidak valid, `403` karyawan, `401` tanpa login.
-- **Status Endpoint:** `🆕 Tambahan Backend` - endpoint usulan di `backend/src/bisnis/http/router.js` untuk memicu hitung ulang skor batch yang masih `belum_tersedia` atau daftar `batch_ids` tertentu; belum ada di `docs/03-API-Contract.md` maupun frontend.
+- **Status Endpoint:** `🆕 Tambahan Backend`: endpoint usulan di `backend/src/bisnis/http/router.js` untuk memicu hitung ulang skor batch yang masih `belum_tersedia` atau daftar `batch_ids` tertentu; belum ada di `docs/03-API-Contract.md` maupun frontend.
 
 | Field (`data.*`) | Tipe | Penjelasan | Status Kesesuaian |
 | --- | --- | --- | --- |

@@ -30,7 +30,7 @@ Dokumen ini memetakan seluruh **12 komentar review (#1–#12)** pada aplikasi **
 
 Berikut adalah poin-poin jawaban dan spesifikasi kebutuhan yang dapat langsung diteruskan kepada tim backend (Express.js + PostgreSQL + FastAPI AI):
 
-### 1. Keamanan Gemini API Key - Proxy Backend / FastAPI (#3)
+### 1. Keamanan Gemini API Key: Proxy Backend / FastAPI (#3)
 > **Jawaban untuk Tim Backend:**
 > "Untuk kebutuhan produksi, **Gemini API Key milik apotek tidak boleh disimpan atau dipanggil langsung dari browser maupun variabel `VITE_*`** karena `VITE_*` ikut ter-bundle secara publik ke file JavaScript klien. Mohon sediakan endpoint proxy di backend Express (`POST /api/v1/faktur/ekstraksi`) yang meneruskan berkas faktur ke layanan FastAPI AI (`POST /extract-invoice`) menggunakan environment variable server `GEMINI_API_KEY`. Di sisi frontend saat ini, fitur token AI pada modal `Token AI` dan `Pengaturan` hanya berfungsi sebagai opsi *Bring-Your-Own-Key* (BYOK) di `localStorage` perangkat pengguna untuk mode demo tanpa server."
 
@@ -45,10 +45,10 @@ Berikut adalah poin-poin jawaban dan spesifikasi kebutuhan yang dapat langsung d
 ### 3. Penyelarasan `lewat_batas_retur` & 4 Kategori Baku (#10, #11)
 > **Jawaban untuk Tim Backend:**
 > "Mohon selaraskan struktur respons `GET /api/v1/pengingat` dan `GET /api/v1/batch` agar konsisten dengan **4 kategori baku** di seluruh aplikasi:
-> 1. **`bisa_diretur`** (`Bisa Diretur`) - seluruh batch aktif yang masih berhak diretur (`status_retur = 'bisa_diretur'`, `jumlah_saat_ini > 0`), dilengkapi `sisa_hari_retur` dan sub-hitungan `mendesak_retur` (`0 < sisa_hari_retur <= batas_retur_warning_hari`) untuk badge prioritas.
-> 2. **`lewat_batas_retur`** (`Lewat Batas Retur`) - seluruh batch aktif dengan `status_retur = 'lewat_batas'` (atau `batas_retur < tanggal_acuan`) dan `jumlah_saat_ini > 0`. Saat ini field `lewat_batas_retur` belum ada di kontrak `GET /api/v1/pengingat`.
-> 3. **`mendekati_kedaluwarsa`** (`Dekat ED`) - batch aktif dengan `sisa_hari_exp <= batas_kedaluwarsa_warning_hari` dan `jumlah_saat_ini > 0`.
-> 4. **`stok_menipis`** (`Stok Tipis`) - batch aktif dengan `0 < jumlah_saat_ini <= stok_minimum` (disarankan mengecek `stok_minimum` per master obat atau default pengaturan, dan jangan memasukkan stok `0`)."
+> 1. **`bisa_diretur`** (`Bisa Diretur`): seluruh batch aktif yang masih berhak diretur (`status_retur = 'bisa_diretur'`, `jumlah_saat_ini > 0`), dilengkapi `sisa_hari_retur` dan sub-hitungan `mendesak_retur` (`0 < sisa_hari_retur <= batas_retur_warning_hari`) untuk badge prioritas.
+> 2. **`lewat_batas_retur`** (`Lewat Batas Retur`): seluruh batch aktif dengan `status_retur = 'lewat_batas'` (atau `batas_retur < tanggal_acuan`) dan `jumlah_saat_ini > 0`. Saat ini field `lewat_batas_retur` belum ada di kontrak `GET /api/v1/pengingat`.
+> 3. **`mendekati_kedaluwarsa`** (`Dekat ED`): batch aktif dengan `sisa_hari_exp <= batas_kedaluwarsa_warning_hari` dan `jumlah_saat_ini > 0`.
+> 4. **`stok_menipis`** (`Stok Tipis`): batch aktif dengan `0 < jumlah_saat_ini <= stok_minimum` (disarankan mengecek `stok_minimum` per master obat atau default pengaturan, dan jangan memasukkan stok `0`)."
 
 ### 4. Konsistensi `status_risiko` vs `lewat_batas` (#12)
 > **Jawaban untuk Tim Backend:**
