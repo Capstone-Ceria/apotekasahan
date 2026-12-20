@@ -19,6 +19,9 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 
+// Batas ukuran unggahan faktur (foto/berkas): 5 MB.
+const BATAS_UKURAN_BERKAS = 5 * 1024 * 1024;
+
 export function FakturInputPage({ onBatchSaved }) {
   const [distributors, setDistributors] = useState([]);
   const [obatList, setObatList] = useState([]);
@@ -59,6 +62,10 @@ export function FakturInputPage({ onBatchSaved }) {
     if (!file) return;
     setErrorMsg('');
     setSuccessMsg('');
+    if (file.size > BATAS_UKURAN_BERKAS) {
+      setErrorMsg('Ukuran berkas melebihi batas maksimal 5MB. Silakan kompres atau pilih foto lain.');
+      return;
+    }
     setIsProcessing(true);
 
     try {

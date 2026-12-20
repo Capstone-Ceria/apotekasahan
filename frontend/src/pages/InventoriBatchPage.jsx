@@ -351,8 +351,19 @@ export function InventoriBatchPage({
     return pool.find((p) => p.key === selectedProductKey) || null;
   }, [selectedProductKey, activeFolder, isDeepFiltering, folderProducts, allProducts]);
 
-  const totalPortfolioNilai = useMemo(
-    () => allBatches.reduce((sum, b) => sum + (b.nilai_total || 0), 0),
+  // Dipisah agar angka "aktif" sama dengan kartu Nilai Persediaan Aktif di Dashboard,
+  // sementara stok yang sudah lewat ED tetap terlihat terpisah.
+  const { nilaiAktif, nilaiSudahEd } = useMemo(
+    () =>
+      allBatches.reduce(
+        (acc, b) => {
+          const nilai = b.nilai_total || 0;
+          if (b.sudah_kedaluwarsa) acc.nilaiSudahEd += nilai;
+          else acc.nilaiAktif += nilai;
+          return acc;
+        },
+        { nilaiAktif: 0, nilaiSudahEd: 0 }
+      ),
     [allBatches]
   );
 
@@ -725,7 +736,8 @@ export function InventoriBatchPage({
                 )}
               </div>
               <p className="text-[11px] text-slate-500 font-medium truncate tabular-nums">
-                {allProducts.length} produk • {allBatches.length} batch • {formatRupiah(totalPortfolioNilai)}
+                {allProducts.length} produk • {allBatches.length} batch • {formatRupiah(nilaiAktif)} aktif
+                {nilaiSudahEd > 0 && <> · {formatRupiah(nilaiSudahEd)} sudah ED</>}
               </p>
             </div>
           </div>
