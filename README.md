@@ -8,7 +8,7 @@ SIMAAF membantu apotek kecil mencegah kerugian dari obat kedaluwarsa. Aplikasi i
 |---|---|
 | Aplikasi (frontend) | https://demosimaaf.web.id (cadangan: https://simaaf-demo.vercel.app) |
 | Backend API | https://simaaf.43-173-39-25.sslip.io/api/v1 (cek: `/api/v1/health`) |
-| Model AI (`model_risk.joblib`) | `<link Google Drive, akses untuk capstone@student.devacademy.id>` |
+| Model AI (`model_risk.joblib`) | https://drive.google.com/file/d/1ogDw6GHHelZwqr1UyyDR0UBdh4e0w440/view?usp=sharing (salinan juga ada di [`ai-service/model_risk.joblib`](ai-service/model_risk.joblib)) |
 | Dokumentasi lengkap | [`docs/`](docs/README.md) |
 
 ---
