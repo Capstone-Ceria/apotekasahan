@@ -1,5 +1,3 @@
-import { api } from '../services/api';
-
 const AI_CONFIG_KEY = 'simaaf_ai_config';
 // API key disimpan terpisah di sessionStorage: hilang saat tab/browser ditutup atau logout,
 // tidak menetap di localStorage. Provider & model (bukan rahasia) tetap di localStorage.
@@ -191,6 +189,8 @@ export function exportCalendarIcs(filename, milestones = []) {
   triggerDownload(blob, finalName);
 }
 
+// Tanggal yang tidak terbaca dikembalikan kosong (bukan tanggal karangan)
+// supaya user wajib mengisinya sendiri di tabel koreksi.
 function normalizeDate(raw) {
   const s = String(raw || '').trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
@@ -198,7 +198,24 @@ function normalizeDate(raw) {
   if (dmy) {
     return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
   }
-  return '2027-06-30';
+  return '';
+}
+
+// Angka dari sel berkas: sel kosong/tanpa digit -> '' (wajib diisi user), selain itu angkanya apa adanya (0 tetap 0).
+function angkaDariSel(raw) {
+  if (raw === null || raw === undefined) return '';
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw >= 0 ? raw : '';
+  const digit = String(raw).replace(/[^0-9]/g, '');
+  return digit === '' ? '' : Number(digit);
+}
+
+// Angka dari JSON (AI / berkas .json): angka valid dipakai langsung (42000.5 tetap 42000.5),
+// teks seperti "Rp 42.000" dibersihkan seperti sel CSV.
+function angkaDariJson(raw) {
+  if (raw === null || raw === undefined || raw === '') return '';
+  const n = Number(raw);
+  if (Number.isFinite(n)) return n >= 0 ? n : '';
+  return angkaDariSel(raw);
 }
 
 function getNamaObat(o) {
@@ -209,11 +226,8 @@ function matchObatItem(rawName, obatList = []) {
   const cleanName = String(rawName || '').trim();
   const q = cleanName.toLowerCase();
   if (!q) {
-    const first = obatList[0];
-    if (first) {
-      return { ...first, nama: getNamaObat(first), nama_obat: getNamaObat(first) };
-    }
-    return { id: '', nama: 'Obat Baru', nama_obat: 'Obat Baru', satuan: 'box' };
+    // Nama obat tidak terbaca: biarkan kosong, jangan ditebak sebagai obat pertama di master
+    return { id: '', nama: '', nama_obat: '', satuan: 'box' };
   }
   const exact = obatList.find((o) => getNamaObat(o).toLowerCase() === q);
   if (exact) {
@@ -229,16 +243,17 @@ function matchObatItem(rawName, obatList = []) {
   return { id: '', nama: cleanName, nama_obat: cleanName, satuan: 'strip' };
 }
 
+// Distributor yang tidak dikenali dikembalikan '' supaya user memilih sendiri,
+// bukan diam-diam memakai distributor pertama (aturan retur bisa salah).
 function matchDistributorId(rawDist, distributors = []) {
-  const fallbackId = distributors[0]?.id || 'D01';
   const q = String(rawDist || '').toLowerCase().trim();
-  if (!q || distributors.length === 0) return fallbackId;
+  if (!q || distributors.length === 0) return '';
   const found = distributors.find((d) => {
     const nama = String(d?.nama || '').toLowerCase();
     const firstToken = nama.replace(/^pbf\s+/, '').split(' ')[0];
     return (nama && nama.includes(q)) || (firstToken && firstToken.length >= 3 && q.includes(firstToken));
   });
-  return found ? found.id : fallbackId;
+  return found ? found.id : '';
 }
 
 function parseDelimitedText(text, obatList) {
@@ -289,19 +304,17 @@ function parseDelimitedText(text, obatList) {
 
   return dataRows
     .filter((cols) => cols.length >= 2 && cols.some((c) => c.length > 0))
-    .map((cols, idx) => {
+    .map((cols) => {
       const namaInput = cols[0] || '';
       const matched = matchObatItem(namaInput, obatList);
-      const jumlahRaw = Number(String(cols[3] || '10').replace(/[^0-9]/g, ''));
-      const hargaRaw = Number(String(cols[4] || '25000').replace(/[^0-9]/g, ''));
 
       return {
         obat_id: matched.id,
         nama_obat: matched.nama,
-        nomor_batch: (cols[1] || `IMP-${Date.now().toString().slice(-4)}-${idx + 1}`).trim(),
+        nomor_batch: (cols[1] || '').trim(),
         tanggal_kedaluwarsa: normalizeDate(cols[2]),
-        jumlah: jumlahRaw >= 0 && cols[3] !== undefined && cols[3] !== '' ? jumlahRaw : 10,
-        harga_beli_satuan: hargaRaw > 0 ? hargaRaw : 25000,
+        jumlah: angkaDariSel(cols[3]),
+        harga_beli_satuan: angkaDariSel(cols[4]),
         satuan: (cols[5] || matched.satuan || 'box').trim(),
         nama_distributor_raw: (cols[6] || '').trim(),
       };
@@ -410,21 +423,21 @@ function parseAiJsonResponse(rawText, obatList, distributors) {
   const parsed = JSON.parse(cleaned.slice(jsonStart, jsonEnd + 1));
   const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
 
-  const mappedItems = rawItems.map((it, idx) => {
+  const mappedItems = rawItems.map((it) => {
     const matched = matchObatItem(it.nama_obat, obatList);
     return {
       obat_id: matched.id,
       nama_obat: matched.nama,
-      nomor_batch: String(it.nomor_batch || `AI-${Date.now().toString().slice(-4)}-${idx + 1}`),
+      nomor_batch: String(it.nomor_batch || '').trim(),
       tanggal_kedaluwarsa: normalizeDate(it.tanggal_kedaluwarsa),
-      jumlah: Number(it.jumlah) > 0 ? Number(it.jumlah) : 10,
-      harga_beli_satuan: Number(it.harga_beli_satuan) > 0 ? Number(it.harga_beli_satuan) : 25000,
+      jumlah: angkaDariJson(it.jumlah),
+      harga_beli_satuan: angkaDariJson(it.harga_beli_satuan),
       satuan: it.satuan || matched.satuan || 'box',
     };
   });
 
   return {
-    nomor_faktur: parsed.nomor_faktur || `FAK-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`,
+    nomor_faktur: parsed.nomor_faktur || null,
     distributor_id: matchDistributorId(parsed.nama_distributor, distributors),
     items: mappedItems,
   };
@@ -481,13 +494,14 @@ async function callAiExtraction({ aiConfig, isImage, mimeType, base64, documentT
     ? [{ text: instruction }, { inlineData: { mimeType, data: base64 } }]
     : [{ text: `${instruction}\n\nIsi Dokumen:\n${documentText.slice(0, 12000)}` }];
 
+  // API key dikirim lewat header, bukan query URL, supaya tidak tercatat di log/riwayat jaringan
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
-  )}:generateContent?key=${encodeURIComponent(aiConfig.apiKey)}`;
+  )}:generateContent`;
 
   const res = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': aiConfig.apiKey },
     body: JSON.stringify({
       contents: [{ parts }],
       generationConfig: { temperature: 0.1 },
@@ -505,6 +519,8 @@ async function callAiExtraction({ aiConfig, isImage, mimeType, base64, documentT
 
 /**
  * Membaca dan mengekstrak item faktur dari foto, Excel/CSV, atau Word/TXT secara lokal atau via AI token.
+ * Tidak pernah mengisi data contoh/simulasi: bila berkas tidak bisa dibaca, fungsi melempar Error
+ * agar UI menampilkan pesan dan tabel tidak terisi data karangan.
  */
 export async function parseUploadedDocument(file, obatList = [], distributors = []) {
   const name = (file?.name || '').toLowerCase();
@@ -516,45 +532,44 @@ export async function parseUploadedDocument(file, obatList = [], distributors = 
   const aiConfig = getAiConfig();
   const hasToken = Boolean(aiConfig.apiKey);
 
-  // Alur gambar atau PDF: gunakan AI multimodal jika token tersedia, atau simulasi lokal jika belum ada token
+  // Alur gambar atau PDF: hanya lewat AI multimodal. Tanpa token atau saat AI gagal -> error, bukan data simulasi.
   if (isImage || isPdf) {
-    if (hasToken && (isImage || aiConfig.provider === 'gemini')) {
-      try {
-        const { base64 } = await fileToBase64(file);
-        const aiResult = await callAiExtraction({
-          aiConfig,
-          isImage: true,
-          mimeType: isPdf ? 'application/pdf' : mime,
-          base64,
-          documentText: '',
-          obatList,
-          distributors,
-        });
-        if (aiResult.items.length > 0) {
-          return {
-            sukses: true,
-            metode: `AI (${aiConfig.provider.toUpperCase()})`,
-            data: aiResult,
-            pesan: `Berkas "${file.name}" berhasil diekstrak akurat menggunakan token AI.`,
-          };
-        }
-      } catch (err) {
-        const fallback = await api.ekstrakFakturFoto(file);
-        return {
-          sukses: true,
-          metode: 'Data Simulasi (Fallback)',
-          data: fallback.data,
-          pesan: `Token AI gagal terhubung (${err.message}). Menampilkan data simulasi agar input tetap berjalan.`,
-        };
-      }
+    if (!hasToken) {
+      throw new Error(
+        'Foto/PDF faktur hanya bisa dibaca dengan Token AI. Isi lewat tombol "Token AI", atau pakai Template CSV / input manual.'
+      );
+    }
+    if (isPdf && aiConfig.provider !== 'gemini') {
+      throw new Error(
+        'PDF faktur hanya bisa dibaca dengan provider Gemini. Ganti provider di "Token AI", atau unggah foto (JPG/PNG).'
+      );
     }
 
-    const sim = await api.ekstrakFakturFoto(file);
+    const { base64 } = await fileToBase64(file);
+    let aiResult;
+    try {
+      aiResult = await callAiExtraction({
+        aiConfig,
+        isImage: true,
+        mimeType: isPdf ? 'application/pdf' : mime,
+        base64,
+        documentText: '',
+        obatList,
+        distributors,
+      });
+    } catch (err) {
+      throw new Error(
+        `Gagal membaca faktur lewat AI (${err.message}). Tabel tidak diisi; cek Token AI lalu coba lagi, atau input manual.`
+      );
+    }
+    if (aiResult.items.length === 0) {
+      throw new Error('Tidak ada item obat yang terbaca dari faktur. Coba foto ulang lebih jelas, atau input manual.');
+    }
     return {
       sukses: true,
-      metode: isPdf ? 'Pemindaian PDF Simulasi' : 'Pemindaian Simulasi',
-      data: sim.data,
-      pesan: `Berkas "${file.name}" dimuat dengan data simulasi. Masukkan Token AI jika ingin mengekstrak foto faktur asli.`,
+      metode: `AI (${aiConfig.provider.toUpperCase()})`,
+      data: aiResult,
+      pesan: `Berkas "${file.name}" dibaca oleh AI. Periksa kembali setiap baris sebelum disimpan.`,
     };
   }
 
@@ -577,17 +592,17 @@ export async function parseUploadedDocument(file, obatList = [], distributors = 
           sukses: true,
           metode: 'Parser JSON',
           data: {
-            nomor_faktur: parsed.nomor_faktur || `JSON-${Date.now().toString().slice(-4)}`,
+            nomor_faktur: parsed.nomor_faktur || null,
             distributor_id: matchDistributorId(parsed.nama_distributor, distributors),
-            items: list.map((it, i) => {
+            items: list.map((it) => {
               const m = matchObatItem(it.nama_obat, obatList);
               return {
                 obat_id: m.id,
                 nama_obat: m.nama,
-                nomor_batch: it.nomor_batch || `IMP-${i + 1}`,
+                nomor_batch: String(it.nomor_batch || '').trim(),
                 tanggal_kedaluwarsa: normalizeDate(it.tanggal_kedaluwarsa),
-                jumlah: Number(it.jumlah) || 10,
-                harga_beli_satuan: Number(it.harga_beli_satuan) || 25000,
+                jumlah: angkaDariJson(it.jumlah),
+                harga_beli_satuan: angkaDariJson(it.harga_beli_satuan),
                 satuan: it.satuan || m.satuan || 'box',
               };
             }),
@@ -636,19 +651,18 @@ export async function parseUploadedDocument(file, obatList = [], distributors = 
       sukses: true,
       metode: isDelimited ? 'Parser Excel / CSV' : 'Parser Dokumen Lokal',
       data: {
-        nomor_faktur: `IMP-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`,
-        distributor_id: distributors[0]?.id || 'D01',
+        nomor_faktur: null,
+        distributor_id: matchDistributorId(
+          parsedItems.find((it) => it.nama_distributor_raw)?.nama_distributor_raw,
+          distributors
+        ),
         items: parsedItems,
       },
       pesan: `Berhasil membaca ${parsedItems.length} baris obat dari "${file.name}".`,
     };
   }
 
-  const fallback = await api.ekstrakFakturFoto(file);
-  return {
-    sukses: true,
-    metode: 'Fallback Contoh Lokal',
-    data: fallback.data,
-    pesan: `Format isi "${file.name}" belum standar. Gunakan "Template CSV" atau aktifkan Token AI untuk ekstraksi dokumen bebas.`,
-  };
+  throw new Error(
+    `Isi berkas "${file.name}" belum bisa dibaca. Gunakan "Template CSV", aktifkan Token AI untuk dokumen bebas, atau input manual.`
+  );
 }

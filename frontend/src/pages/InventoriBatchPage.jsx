@@ -443,6 +443,25 @@ export function InventoriBatchPage({
         setImportNotice({ type: 'error', text: 'Tidak ada baris batch yang dibaca.' });
         return;
       }
+      // Impor di sini langsung tersimpan tanpa tabel koreksi, jadi tolak bila ada kolom yang tidak terbaca
+      const barisKurang = parsedItems.findIndex((it) => {
+        const harga = String(it.harga_beli_satuan ?? '').trim();
+        return (
+          (!it.obat_id && !String(it.nama_obat || '').trim()) ||
+          !String(it.nomor_batch || '').trim() ||
+          !it.tanggal_kedaluwarsa ||
+          !(Number(it.jumlah) > 0) ||
+          harga === '' ||
+          !(Number(harga) >= 0)
+        );
+      });
+      if (barisKurang !== -1) {
+        setImportNotice({
+          type: 'error',
+          text: `Baris ke-${barisKurang + 1} belum lengkap (nama obat, nomor batch, tanggal kedaluwarsa, jumlah, atau harga). Tidak ada yang disimpan; perbaiki berkas atau impor lewat halaman Input Faktur.`,
+        });
+        return;
+      }
       const validDist = distributors.some(
         (d) => String(d.id) === String(parsed.data?.distributor_id)
       );
