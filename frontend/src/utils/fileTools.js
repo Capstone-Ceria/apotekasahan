@@ -119,11 +119,12 @@ export function downloadTemplateFakturCsv() {
     'Jumlah',
     'Harga Beli Satuan',
     'Satuan',
+    'Distributor (PBF)',
   ];
   const sampleRows = [
-    ['Amoxicillin 500mg', 'AMX-2611-A1', '2027-08-15', 25, 42000, 'box'],
-    ['Paracetamol Sirup 60ml', 'PCT-2611-B2', '2027-09-20', 30, 18500, 'botol'],
-    ['Ibuprofen 400mg Tablet', 'IBP-2611-C3', '2027-07-10', 40, 6800, 'strip'],
+    ['Amoxicillin 500mg', 'AMX-2611-A1', '2027-08-15', 25, 42000, 'box', 'PBF Enseval Putera Megatrading'],
+    ['Paracetamol Sirup 60ml', 'PCT-2611-B2', '2027-09-20', 30, 18500, 'botol', 'PBF Enseval Putera Megatrading'],
+    ['Ibuprofen 400mg Tablet', 'IBP-2611-C3', '2027-07-10', 40, 6800, 'strip', 'PBF Kimia Farma Trading & Distribution'],
   ];
   exportToExcelCsv('template_faktur_simaaf.csv', headers, sampleRows);
 }
@@ -245,7 +246,7 @@ function matchObatItem(rawName, obatList = []) {
 
 // Distributor yang tidak dikenali dikembalikan '' supaya user memilih sendiri,
 // bukan diam-diam memakai distributor pertama (aturan retur bisa salah).
-function matchDistributorId(rawDist, distributors = []) {
+export function matchDistributorId(rawDist, distributors = []) {
   const q = String(rawDist || '').toLowerCase().trim();
   if (!q || distributors.length === 0) return '';
   const found = distributors.find((d) => {

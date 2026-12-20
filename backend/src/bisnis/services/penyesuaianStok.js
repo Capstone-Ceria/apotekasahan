@@ -69,7 +69,7 @@ function buatLayananPenyesuaian(ctx) {
     const semua = await repo.daftarBatch({});
     const daftarObat = typeof repo.daftarObat === 'function' ? await repo.daftarObat({}) : [];
     const daftarDist = typeof repo.daftarDistributor === 'function' ? await repo.daftarDistributor() : [];
-    const defaultDistId = daftarDist[0] ? daftarDist[0].id : null;
+    const idDistAktif = new Set(daftarDist.map((d) => String(d.id)));
 
     const sudah = new Set();
     const berhasil = [];
@@ -133,9 +133,13 @@ function buatLayananPenyesuaian(ctx) {
             obat = daftarObat.find((o) => norm(o.nama_obat) === norm(namaBersih)) || null;
           }
 
-          const distributorId = it.distributor_id || (obat && obat.distributor_id) || defaultDistId;
+          // Opname tidak punya faktur: pakai PBF di baris, atau PBF langganan obat. Tidak ditebak ke PBF pertama.
+          const distributorId = it.distributor_id || (obat && obat.distributor_id) || null;
           if (!distributorId) {
-            throw galat.validasi('Distributor aktif tidak ditemukan untuk membuat batch baru');
+            throw galat.validasi('Distributor (PBF) belum diisi untuk batch baru ini; isi kolom Distributor (PBF) di berkas');
+          }
+          if (!idDistAktif.has(String(distributorId))) {
+            throw galat.validasi(`Distributor ${distributorId} tidak ditemukan atau sudah nonaktif`);
           }
 
           if (!obat) {

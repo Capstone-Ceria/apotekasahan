@@ -35,12 +35,12 @@ test('validasi batch: harga beli null/kosong ditolak, bukan disimpan Rp0', async
     const res = await request(app)
       .post('/api/v1/batches')
       .set('X-Peran', 'karyawan')
-      .send({ items: [item(obat, { harga_beli_satuan: harga })] })
+      .send({ distributor_id: 'D01', items: [item(obat, { harga_beli_satuan: harga })] })
       .expect(400);
     assert.ok(res.body.detail.some((d) => d.field === 'items[0].harga_beli_satuan'), JSON.stringify(res.body));
   }
   // Harga 0 eksplisit (barang bonus) tetap boleh
-  const ok = await request(app).post('/api/v1/batches').set('X-Peran', 'karyawan').send({ items: [item(obat, { harga_beli_satuan: 0 })] }).expect(201);
+  const ok = await request(app).post('/api/v1/batches').set('X-Peran', 'karyawan').send({ distributor_id: 'D01', items: [item(obat, { harga_beli_satuan: 0 })] }).expect(201);
   assert.equal(ok.body.data[0].harga_beli_satuan, 0);
 });
 
@@ -50,7 +50,7 @@ test('validasi batch: obat yang tidak ada ditolak 400', async () => {
   const res = await request(app)
     .post('/api/v1/batches')
     .set('X-Peran', 'karyawan')
-    .send({ items: [{ obat_id: 'OBT999', nomor_batch: 'X', tanggal_kedaluwarsa: '2027-12-01', jumlah: 5, harga_beli_satuan: 1000 }] })
+    .send({ distributor_id: 'D01', items: [{ obat_id: 'OBT999', nomor_batch: 'X', tanggal_kedaluwarsa: '2027-12-01', jumlah: 5, harga_beli_satuan: 1000 }] })
     .expect(400);
   assert.ok(res.body.detail.some((d) => d.field === 'items[0].obat_id'));
   assert.equal((await repo.daftarBatch({})).length, sebelum);
@@ -79,7 +79,32 @@ test('validasi batch: distributor yang tidak ada atau nonaktif ditolak 400', asy
 test('validasi batch: input valid tetap tersimpan 201', async () => {
   const { app } = buatAppUji();
   const obat = await obatPertama(app);
-  const res = await request(app).post('/api/v1/batches').set('X-Peran', 'karyawan').send({ items: [item(obat)] }).expect(201);
+  const res = await request(app).post('/api/v1/batches').set('X-Peran', 'karyawan').send({ distributor_id: 'D01', items: [item(obat)] }).expect(201);
   assert.equal(res.body.data.length, 1);
   assert.equal(res.body.data[0].harga_beli_satuan, 1000);
+});
+
+test('validasi batch: tanpa distributor ditolak 400, tidak ditebak ke PBF pertama', async () => {
+  const { app, repo } = buatAppUji();
+  const obat = await obatPertama(app);
+  const sebelum = (await repo.daftarBatch({})).length;
+  const res = await request(app)
+    .post('/api/v1/batches')
+    .set('X-Peran', 'karyawan')
+    .send({ items: [item(obat), item(obat, { nomor_batch: 'UJI-02' })] })
+    .expect(400);
+  assert.ok(res.body.detail.some((d) => d.field === 'items[0].distributor_id'), JSON.stringify(res.body));
+  assert.equal((await repo.daftarBatch({})).length, sebelum);
+});
+
+test('validasi batch: distributor per item dipakai apa adanya', async () => {
+  const { app } = buatAppUji();
+  const obat = await obatPertama(app);
+  const res = await request(app)
+    .post('/api/v1/batches')
+    .set('X-Peran', 'karyawan')
+    .send({ items: [item(obat, { distributor_id: 'D02' })] })
+    .expect(201);
+  const d = res.body.data[0];
+  assert.equal(d.distributor_id ?? (d.distributor && d.distributor.id), 'D02', JSON.stringify(d));
 });

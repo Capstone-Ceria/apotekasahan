@@ -160,6 +160,7 @@ test('opname massal: otomatis membuat obat & batch baru jika nama_obat dan tangg
         tanggal_kedaluwarsa: '2027-09-15',
         harga_beli_satuan: 14000,
         jumlah_sesudah: 25,
+        distributor_id: 'D01',
       },
       { nomor_batch: 'TIDAK-LENGKAP', nama_obat: 'Tanpa ED', jumlah_sesudah: 10 },
     ],
@@ -182,4 +183,23 @@ test('opname massal: otomatis membuat obat & batch baru jika nama_obat dan tangg
   const logAwal = repo._db().penyesuaian_stok.find((l) => l.batch_id === dibuat.batch_id);
   assert.equal(logAwal.jumlah_sebelum, 0);
   assert.equal(logAwal.jumlah_sesudah, 25);
+});
+
+test('opname massal: batch baru tanpa distributor gagal per baris, tidak ditebak ke PBF pertama', async () => {
+  const { bisnis, repo } = siapkan();
+  const obatSebelum = repo._db().obat.length;
+  const h = await bisnis.penyesuaian.sesuaikanMassal({
+    alasan: 'Opname',
+    items: [
+      { nomor_batch: 'BARU-1', nama_obat: 'Cetirizine 10mg', tanggal_kedaluwarsa: '2027-09-15', harga_beli_satuan: 5000, jumlah_sesudah: 10 },
+      { nomor_batch: 'BARU-2', nama_obat: 'Cetirizine 10mg', tanggal_kedaluwarsa: '2027-09-15', harga_beli_satuan: 5000, jumlah_sesudah: 10, distributor_id: 'D99' },
+      { batch_id: 'B00001', jumlah_sesudah: 19 },
+    ],
+  }, karyawan);
+
+  assert.equal(h.jumlah_gagal, 2);
+  assert.equal(h.jumlah_diperbarui, 1);
+  assert.equal(h.jumlah_dibuat, 0);
+  assert.ok(h.gagal.every((g) => g.error_kode === 'ERR_VALIDASI'), JSON.stringify(h.gagal));
+  assert.equal(repo._db().obat.length, obatSebelum);
 });
