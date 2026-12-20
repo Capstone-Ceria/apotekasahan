@@ -38,18 +38,17 @@ Notebook analisis mempertahankan sumber awal Google Sheets dan tahapan pembersih
 
 Workbook hasil cleaning tersebut mempertahankan skema ekspor notebook lama. Notebook juga mengekspor dataset model-ready ke `ai-service/data-apotek-bersih-notebook.xlsx`, langsung dari dataframe hasil Data Cleaning/EDA, dengan sheet `04_obat`, `05_distributor`, `06_batch`, dan `07_transaksi_keluar`. File ini menjadi input `train_model.py`; workbook sumber `data-apotek-bersih.xlsx` tidak ditimpa.
 
-### Asumsi dalam notebook
+## 2. Visualisasi analitik dan model risiko
 
-- `obat_id` unik; nama obat yang semula sama diasumsikan memiliki seri yang sama.
-- `kategori` dan `kelas_perputaran` merupakan kandidat kategori/enum; `perlu_resep` berupa boolean dan `catatan` opsional.
-- Nama obat pada kartu stok harus terpetakan ke master obat.
-- Satu catatan stok diasumsikan hanya memiliki salah satu nilai masuk atau keluar, dan saldo `sisa` harus konsisten.
-- `aturan_retur_bulan` menentukan batas retur sebelum kedaluwarsa; nilai nol berarti tidak boleh retur.
-- `diskon_umum_persen` menyimpan persentase diskon distributor.
+Bagian visualisasi pada `Analisis_Data_Apotek_Asahan_Farma.ipynb` memuat:
 
-Tidak semua asumsi tersebut diperiksa oleh assertion yang tersedia. Bagian pertanyaan bisnis belum terisi dan bagian one-hot encoding baru berupa judul.
+- **Pie chart:** distribusi status prediksi untuk batch aktif berstok. Status berasal dari probabilitas `model_risk.joblib`: risiko tinggi `>= 0,70`, sedang `>= 0,40`, dan rendah `< 0,40`, sesuai layanan `ai-service/main.py`. Batch tanpa ED ditampilkan sebagai “Belum Tersedia”.
+- **Bar chart:** nilai transaksi umum/resep per kategori pada bulan terakhir, dihitung sebagai jumlah unit dikali harga beli batch, mengikuti sumber metrik dashboard.
+- **Time chart:** jumlah unit transaksi umum/resep per bulan selama 12 bulan terakhir yang tersedia.
 
-## 2. Dataset Excel yang disertakan
+Pie chart menggunakan hasil inferensi model, bukan label kejadian historis. Prediksi pada data training yang sama bukan evaluasi generalisasi; validasi performa tetap diperlukan sebelum status digunakan dalam keputusan operasional.
+
+## 3. Dataset Excel yang disertakan
 
 Workbook yang disertakan memiliki sheet berikut. Jumlah baris di bawah dihitung dari baris tersimpan di workbook, tanpa baris pertama; sheet dokumentasi dapat memuat pemisah atau baris kosong.
 
@@ -67,23 +66,21 @@ Workbook yang disertakan memiliki sheet berikut. Jumlah baris di bawah dihitung 
 | `09_faktur` | 1.099 | 25 |
 | `10_kartu_stok` | 9.247 | 19 |
 
-**Perbedaan versi:** kode ekspor notebook menulis tujuh sheet tanpa prefiks angka, sedangkan workbook yang disertakan memiliki sebelas sheet seperti tabel di atas. Karena itu, workbook ini tidak dapat dianggap sebagai hasil ekspor persis dari notebook yang disertakan.
+Empat sheet tersebut merupakan acuan skema untuk dataset training. `train_model.py` membaca hasil ekspor notebook `ai-service/data-apotek-bersih-notebook.xlsx`; sheet lain tetap dipertahankan dalam workbook handoff.
 
-## 3. Cara membuka dan menjalankan
+## 4. Cara membuka dan menjalankan
 
-Untuk membaca dataset yang tersedia, buka Excel langsung atau gunakan Python:
+Pasang dependensi notebook. Gunakan versi scikit-learn yang sesuai dengan model tersimpan:
 
 ```bash
-python -m pip install pandas numpy openpyxl jupyterlab
+python -m pip install pandas numpy openpyxl matplotlib joblib scikit-learn==1.9.1 jupyterlab
 ```
 
-```python
-import pandas as pd
+Notebook sumber dan cleaning perlu akses ke Google Sheets. Jalankan notebook analisis terlebih dahulu agar menghasilkan workbook cleaning dan workbook training; setelah itu training dapat dijalankan dari root proyek:
 
-data = pd.read_excel("data-apotek-bersih.xlsx", sheet_name=None)
-print(list(data))
-obat = data["04_obat"]
-print(obat.head())
+```bash
+python -m jupyter lab .\datascience-documentation\Analisis_Data_Apotek_Asahan_Farma.ipynb
+python .\ai-service\train_model.py
 ```
 
 Untuk membuka notebook dari folder ini:
