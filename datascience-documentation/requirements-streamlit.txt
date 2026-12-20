@@ -1,0 +1,4 @@
+-r ../ai-service/requirements.txt
+matplotlib>=3.9
+openpyxl>=3.1
+streamlit>=1.40,<2
