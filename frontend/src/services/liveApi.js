@@ -437,6 +437,8 @@ export function buatLiveApi({
       const res = await apiRequest('/faktur/ekstrak', {
         method: 'POST',
         cache: false,
+        // Di atas batas backend (60 dtk) agar pesan error backend yang tampil lebih dulu
+        timeoutMs: 75000,
         body: {
           filename: file.name || 'faktur',
           content_type: file.type || '',

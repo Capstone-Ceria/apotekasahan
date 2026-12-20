@@ -137,7 +137,7 @@ Nilai rahasia **hanya** diisi di `.env` lokal, `deploy/.env` di VPS, dashboard V
 | `AI_SERVICE_URL` | backend (dan GitHub Secrets) | Alamat AI service untuk OCR faktur + warm-up workflow risiko malam (fallback ke `PREDIKSI_URL`) |
 | `OCR_TIMEOUT_MS` | backend | Timeout panggilan OCR dari backend ke AI service (default `60000`) |
 | `GEMINI_API_KEY` | ai-service | Kunci Gemini **server-side** untuk OCR faktur; jangan pernah dikirim ke browser |
-| `GEMINI_MODEL` | ai-service | Default `gemini-2.5-flash`; opsional `GEMINI_TIMEOUT_MS` (default `45000`) |
+| `GEMINI_MODEL` | ai-service | Satu model atau daftar dipisah koma, dicoba berurutan bila model depan sibuk/kuota habis. Default `gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite`; opsional `GEMINI_THINKING_LEVEL` (default `LOW`), `GEMINI_TIMEOUT_MS` (default `45000`), `GEMINI_TOTAL_TIMEOUT_MS` (default `50000`) |
 | `CORS_ORIGINS` / `MAX_OCR_BYTES` | ai-service | Opsional: origin CORS dipisah koma (default `*`) dan batas ukuran berkas OCR (default 12MB) |
 | `CRON_SECRET` | backend + GitHub Secrets | Pengaman endpoint job risiko malam |
 | `SEED_ADMIN_PASSWORD` / `SEED_KARYAWAN_PASSWORD` | backend | Password akun awal saat migrasi. Wajib, minimal 8 karakter, bukan password demo. Akun lama bisa diganti lewat `PASSWORD_BARU=... npm run db:ganti-password -- <email>` |

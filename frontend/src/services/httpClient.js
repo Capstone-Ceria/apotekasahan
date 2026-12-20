@@ -19,7 +19,8 @@ const USER_KEY = 'simaaf_user';
 
 const MASTER_CACHE_PREFIXES = ['/obat', '/distributor', '/pengaturan', '/kalender/hari-libur', '/transaksi-keluar'];
 const NO_CACHE_GET_PREFIXES = ['/auth', '/health', '/kalender/export.ics', '/kalender/ekspor-ics'];
-const NO_INVALIDATE_MUTATION_PATHS = ['/auth/login', '/risiko/simulasi'];
+// Ekstraksi OCR hanya membaca berkas (tidak mengubah data), jadi tidak perlu membersihkan cache.
+const NO_INVALIDATE_MUTATION_PATHS = ['/auth/login', '/risiko/simulasi', '/faktur/ekstrak'];
 
 const DEFAULT_DYNAMIC_FRESH_MS = 30_000;
 const DEFAULT_MASTER_FRESH_MS = 120_000;
@@ -192,7 +193,7 @@ function invalidationPrefixesForMutation(normPath) {
   return []; // kosong = bersihkan semua prefix pada scope aktif
 }
 
-async function performNetworkFetch(url, { method, body, skipAuth, bypassServerCache }) {
+async function performNetworkFetch(url, { method, body, skipAuth, bypassServerCache, timeoutMs }) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (bypassServerCache) {
@@ -204,18 +205,30 @@ async function performNetworkFetch(url, { method, body, skipAuth, bypassServerCa
     if (token) headers.Authorization = `Bearer ${token}`;
   }
 
+  // timeoutMs opsional: permintaan panjang (mis. OCR) dibatalkan agar UI tidak menunggu selamanya
+  const ctrl = timeoutMs > 0 && typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   let res;
   try {
     res = await fetch(url, {
       method,
       headers,
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(ctrl ? { signal: ctrl.signal } : {}),
     });
-  } catch {
+  } catch (e) {
+    if (timer) clearTimeout(timer);
+    if (ctrl && e && e.name === 'AbortError') {
+      const err = new Error('Server terlalu lama merespons. Coba lagi beberapa saat atau isi data secara manual.');
+      err.status = 504;
+      err.kode = 'ERR_TIMEOUT';
+      throw err;
+    }
     const err = new Error('Tidak dapat terhubung ke server backend SIMAAF. Pastikan backend Express berjalan.');
     err.isNetworkError = true;
     throw err;
   }
+  if (timer) clearTimeout(timer);
 
   let json = null;
   try {
@@ -245,7 +258,7 @@ async function performNetworkFetch(url, { method, body, skipAuth, bypassServerCa
 
 export async function apiRequest(
   path,
-  { method = 'GET', body, query, skipAuth = false, cache = true, forceRefresh = false } = {}
+  { method = 'GET', body, query, skipAuth = false, cache = true, forceRefresh = false, timeoutMs } = {}
 ) {
   const upperMethod = String(method || 'GET').toUpperCase();
   const { url, normPath, canonicalKey } = buildCanonicalUrl(path, query);
@@ -369,6 +382,7 @@ export async function apiRequest(
     body,
     skipAuth,
     bypassServerCache: forceRefresh,
+    timeoutMs,
   });
 
   if (upperMethod !== 'GET' && !NO_INVALIDATE_MUTATION_PATHS.includes(normPath)) {

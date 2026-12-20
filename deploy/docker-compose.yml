@@ -14,8 +14,11 @@ services:
     environment:
       INTERNAL_SECRET: ${PREDIKSI_SECRET:?PREDIKSI_SECRET wajib diisi di deploy/.env}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      # Daftar model dicoba berurutan; model berikutnya dipakai bila yang depan sibuk (503) / kuota habis.
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite}
+      GEMINI_THINKING_LEVEL: ${GEMINI_THINKING_LEVEL:-LOW}
       GEMINI_TIMEOUT_MS: ${GEMINI_TIMEOUT_MS:-45000}
+      GEMINI_TOTAL_TIMEOUT_MS: ${GEMINI_TOTAL_TIMEOUT_MS:-50000}
     # Tidak dibuka ke host maupun publik; hanya bisa diakses backend lewat jaringan internal Docker.
     expose:
       - "8000"

@@ -13,7 +13,7 @@ Layanan kecerdasan buatan (*microservice*) berbasis **FastAPI** untuk mendukung 
 
 - **Sumber Data:** Dataset sintetis bersih `data-apotek-bersih.xlsx` milik tim Data Science (sheet `04_obat`, `05_distributor`, `06_batch`, `07_transaksi_keluar`, `08_retur`), periode simulasi sampai **2026-10-31**.
 - **Pendekatan Model Utama:** Klasifikasi biner *supervised machine learning* yang dilatih mandiri menggunakan `scikit-learn` (tanpa AutoML maupun model *pre-trained*).
-- **Peran AI Generatif:** Google Gemini API (`GEMINI_MODEL`, default `gemini-2.5-flash`) digunakan khusus sebagai alat bantu ekstraksi dokumen (OCR faktur), bukan pengganti model prediksi risiko.
+- **Peran AI Generatif:** Google Gemini API (`GEMINI_MODEL`, default `gemini-3.5-flash`) digunakan khusus sebagai alat bantu ekstraksi dokumen (OCR faktur), bukan pengganti model prediksi risiko.
 - **Target Label (`is_risk`):** Batch diberi label `1` bila pada `cutoff_date` masih ada sisa stok (`sisa_saat_cutoff > 0`) atau tercatat pernah diretur di sheet `08_retur`. `cutoff_date` = `batas_retur` untuk batch yang boleh diretur, selain itu tanggal kedaluwarsa (`exp`). Hanya batch dengan `cutoff_date <= 2026-10-31` yang dievaluasi (menghindari bias *right-censoring*).
 - **Perbaikan Data Leakage:**
   - `rata_rata_penjualan_harian` dihitung **per batch** hanya dari transaksi penjualan normal (`jenis` in `umum`, `resep`) dengan `tanggal < tgl_masuk` batch tersebut. Jendela observasi = tanggal penjualan normal pertama obat sampai H-1 tanggal masuk; batch tanpa riwayat sebelum masuk mendapat `0.0` (obat baru). Penjualan setelah batch masuk tidak ikut dihitung.
@@ -66,7 +66,9 @@ Metrik terbaru dihasilkan oleh `python evaluasi_model.py` (laporan lengkap: [`EV
 | Variabel | Wajib | Keterangan |
 | :--- | :---: | :--- |
 | `GEMINI_API_KEY` | Ya (untuk OCR) | Kunci Gemini server-side. Jangan pernah di-commit atau dikirim ke browser. |
-| `GEMINI_MODEL` | Tidak | Default `gemini-2.5-flash`. Pastikan model tersedia di akun Google yang dipakai. |
+| `GEMINI_MODEL` | Tidak | Satu model atau daftar dipisah koma; model berikutnya dipakai bila yang depan sibuk (503), kuota habis (429), atau tidak tersedia (404). Default `gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite`. |
+| `GEMINI_THINKING_LEVEL` | Tidak | Default `LOW` agar OCR cepat. Isi `DEFAULT` untuk memakai bawaan model. |
+| `GEMINI_TOTAL_TIMEOUT_MS` | Tidak | Batas total semua percobaan model (default `50000`), harus di bawah `OCR_TIMEOUT_MS` backend. |
 | `GEMINI_TIMEOUT_MS` | Tidak | Timeout panggilan Gemini dalam milidetik (default `45000`). |
 | `INTERNAL_SECRET` | Opsional | Bila diisi, semua endpoint wajib header `X-Internal-Secret` yang sama dengan `PREDIKSI_SECRET` backend. |
 | `CORS_ORIGINS` | Tidak | Daftar origin dipisah koma (default `*`). Backend memanggil server-ke-server sehingga CORS tidak dipakai browser. |
@@ -123,7 +125,7 @@ Metrik terbaru dihasilkan oleh `python evaluasi_model.py` (laporan lengkap: [`EV
 3. Buat file `.env` di `ai-service/` (jangan di-commit):
    ```env
    GEMINI_API_KEY=your_gemini_api_key_here
-   GEMINI_MODEL=gemini-2.5-flash
+   GEMINI_MODEL=gemini-3.5-flash
    INTERNAL_SECRET=sama-dengan-PREDIKSI_SECRET-backend
    PORT=8002
    ```

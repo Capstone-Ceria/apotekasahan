@@ -103,6 +103,51 @@ class UnitOcrService(unittest.TestCase):
                 self.assertNotIn(tidak_ada, prompt)
                 self.assertIn("JANGAN menebak", prompt)
 
+    def test_model_sibuk_pindah_ke_model_cadangan(self):
+        class ModelsBergantian:
+            def __init__(self):
+                self.model_dipanggil = []
+
+            def generate_content(self, **kwargs):
+                self.model_dipanggil.append(kwargs["model"])
+                if len(self.model_dipanggil) == 1:
+                    raise Exception("503 UNAVAILABLE. This model is currently experiencing high demand.")
+                return FakeResponse(json.dumps(CONTOH_HASIL))
+
+        fake = ModelsBergantian()
+        env = {"GEMINI_MODEL": "model-utama, model-cadangan", "GEMINI_THINKING_LEVEL": "LOW"}
+        with patch.dict("os.environ", env):
+            with patch.object(ocr_service, "_buat_client", return_value=FakeClient(fake)):
+                hasil = ocr_service.extract_faktur_from_image(b"gambar", mime_type="image/png")
+        self.assertEqual(fake.model_dipanggil, ["model-utama", "model-cadangan"])
+        self.assertEqual(hasil["no_faktur"], "INV-2026-00981")
+
+    def test_thinking_level_dikirim_dan_bisa_dimatikan(self):
+        for level, harapan in [("LOW", "LOW"), ("DEFAULT", None)]:
+            with self.subTest(level=level):
+                fake_models = FakeModels(response=FakeResponse(json.dumps(CONTOH_HASIL)))
+                with patch.dict("os.environ", {"GEMINI_THINKING_LEVEL": level}):
+                    with patch.object(ocr_service, "_buat_client", return_value=FakeClient(fake_models)):
+                        ocr_service.extract_faktur_from_image(b"gambar")
+                tc = fake_models.panggilan[0]["config"].thinking_config
+                self.assertEqual(tc.thinking_level.value if tc else None, harapan)
+
+    def test_semua_model_sibuk_pesan_ramah_dan_tidak_mengulang_error_permanen(self):
+        sibuk = FakeModels(exc=Exception("503 UNAVAILABLE high demand"))
+        with patch.dict("os.environ", {"GEMINI_MODEL": "a,b,c"}):
+            with patch.object(ocr_service, "_buat_client", return_value=FakeClient(sibuk)):
+                with self.assertRaises(LayananOCRException) as ctx:
+                    ocr_service.extract_faktur_from_image(b"gambar")
+        self.assertEqual(len(sibuk.panggilan), 3)
+        self.assertIn("sibuk", str(ctx.exception))
+
+        key_salah = FakeModels(exc=Exception("API_KEY_INVALID: API key not valid"))
+        with patch.dict("os.environ", {"GEMINI_MODEL": "a,b,c"}):
+            with patch.object(ocr_service, "_buat_client", return_value=FakeClient(key_salah)):
+                with self.assertRaises(KonfigurasiOCRException):
+                    ocr_service.extract_faktur_from_image(b"gambar")
+        self.assertEqual(len(key_salah.panggilan), 1)
+
     def test_mode_tidak_dikenal_ditolak(self):
         with self.assertRaises(LayananOCRException):
             ocr_service.extract_faktur_from_image(b"gambar", mode="resep")
