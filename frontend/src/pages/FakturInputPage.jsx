@@ -376,7 +376,7 @@ export function FakturInputPage({ onBatchSaved }) {
               </button>
             </div>
             <p className="text-[11px] text-slate-500 text-center sm:text-left">
-              Baca foto faktur (butuh Token AI), tabel Excel/CSV, Word (.docx), atau isi manual langsung di bawah.
+              Baca foto faktur (AI OCR server), tabel Excel/CSV, Word (.docx), atau isi manual langsung di bawah.
             </p>
           </div>
 

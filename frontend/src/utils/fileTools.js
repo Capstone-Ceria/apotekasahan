@@ -1,3 +1,5 @@
+import { api } from '../services/api';
+
 const BATAS_FOTO_BYTE = 5 * 1024 * 1024;
 const BATAS_DOKUMEN_BYTE = 10 * 1024 * 1024;
 
