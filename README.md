@@ -86,11 +86,27 @@ npm test                    # menjalankan seluruh tes
 cd ai-service
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python train_model.py        # hanya jika model_risk.joblib belum ada
 uvicorn main:app --port 8002
 ```
 
 Lalu set `PREDIKSI_MODE=http` dan `PREDIKSI_URL=http://127.0.0.1:8002` di `backend/.env`.
+
+#### Dashboard analitik Streamlit
+
+Dashboard lokal di folder dokumentasi menampilkan kartu KPI, pie chart status risiko batch, tren penjualan 12 bulan, dan bar chart nilai penjualan per kategori seperti menu Dashboard Analitik web. Dashboard tidak menampilkan EDA distribusi/probabilitas, membaca `model_risk.joblib` dan workbook analisis, serta tidak melatih atau menimpa model.
+
+1. Jalankan notebook `datascience-documentation/Analisis_Data_Apotek_Asahan_Farma.ipynb` sampai cell ekspor dataset training selesai. Outputnya adalah `ai-service/data-apotek-bersih-notebook.xlsx`.
+2. Dari root repository, pasang dependency dan jalankan aplikasi:
+
+```bash
+cd .\datascience-documentation
+python -m pip install -r requirements-streamlit.txt
+python -m streamlit run streamlit_app.py
+```
+
+Jika workbook hasil notebook belum ada, aplikasi memberi peringatan dan memakai workbook referensi `ai-service/data-apotek-bersih.xlsx`. Workbook lain dapat diunggah lewat sidebar. Untuk melatih ulang model, setelah ekspor notebook selesai jalankan `python .\ai-service\train_model.py`.
+
+Screenshot dashboard disimpan di `datascience-documentation/screenshots/streamlit-dashboard.png` dengan resolusi **1920 × 1080 piksel**.
 
 ### 3. Frontend
 
@@ -135,6 +151,8 @@ Nilai rahasia **hanya** diisi di `.env` lokal, dashboard Render/Vercel, atau Git
 ## Data
 
 Data yang dipakai adalah **data simulasi** yang disusun dari pola operasional apotek mitra (nama distributor disamarkan). Rentang transaksi sampai **31 Oktober 2026**, sehingga `tanggal_acuan` di pengaturan diset ke tanggal itu. Proses pembersihan ada di `ai-service/data-apotek-bersih.xlsx` (sheet `00_README` s.d. `03_kamus_data`).
+
+Lihat [README Data Science — pemenuhan checklist](datascience-documentation/README.md#12-pemenuhan-checklist-data-science) untuk pertanyaan bisnis, proses wrangling, cara menggunakan dataset, alur integrasi, evaluasi model, dan keterbatasan yang masih perlu ditindaklanjuti.
 
 ## Tim
 
