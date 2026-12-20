@@ -14,9 +14,9 @@ Untuk demo ke PIC UMKM (Bu Anni, 14–20 Desember 2026) dan video presentasi cap
 ## 1. Checklist H-1
 
 **Aplikasi**
-- [ ] Backend di Render merespons `GET /api/v1/health` (buka 10 menit sebelum demo supaya tidak *cold start*).
-- [ ] AI service di Render merespons `GET /`.
-- [ ] Vercel memakai `VITE_USE_MOCK=false` dan `VITE_API_BASE_URL` mengarah ke backend Render.
+- [ ] Backend di VPS merespons `GET /api/v1/health` (https://simaaf.43-173-39-25.sslip.io/api/v1/health).
+- [ ] Container AI service di VPS berjalan (`sudo docker compose ps` di folder `deploy/`).
+- [ ] Vercel memakai `VITE_USE_MOCK=false` dan `VITE_API_BASE_URL` mengarah ke backend VPS.
 - [ ] Login admin dan karyawan berhasil (password demo dibagikan lewat DM, **bukan** ditulis di repo atau slide).
 - [ ] `tanggal_acuan` di Pengaturan = `2026-10-31`.
 - [ ] Menu "Dashboard Old" dan "Token AI" sudah tidak tampil.
@@ -71,7 +71,7 @@ Ceritanya mengikuti satu hari kerja di apotek: barang datang → dicek → ada y
 | Dari mana skor risiko? | Model klasifikasi yang dilatih dari pola batch (sisa umur sampai ED saat barang masuk, jumlah masuk, rata-rata penjualan harian, aturan retur distributor, kategori obat). Skor 0–1: rendah < 0,4, sedang 0,4–0,7, tinggi ≥ 0,7. Diperbarui otomatis setiap malam. |
 | Bagaimana kalau ekstraksi faktur salah? | Semua hasil ekstraksi tampil sebagai draf yang bisa dikoreksi sebelum disimpan. |
 | Apakah data aman? | Login wajib, hak akses dibedakan admin dan karyawan, password disimpan dalam bentuk hash, database hanya bisa diakses lewat server aplikasi. |
-| Berapa biaya kalau dipakai terus? | Saat ini memakai layanan gratis (Vercel, Render, Supabase). Untuk pemakaian rutin, perkiraan biaya bulanan dibahas di dokumen penutup. |
+| Berapa biaya kalau dipakai terus? | Saat ini memakai Vercel dan Supabase versi gratis, serta VPS pinjaman untuk backend dan AI service. Untuk pemakaian rutin, perkiraan biaya bulanan dibahas di dokumen penutup. |
 
 ---
 
@@ -79,7 +79,7 @@ Ceritanya mengikuti satu hari kerja di apotek: barang datang → dicek → ada y
 
 | Masalah | Tindakan |
 |---|---|
-| Backend lambat (Render *cold start*) | Buka `/api/v1/health` sebelum mulai. Jika > 1 menit, lanjut pakai rekaman video. |
+| Backend tidak merespons | Cek `/api/v1/health`. Jika gagal, minta pengelola VPS menjalankan `sudo docker compose up -d` di folder `deploy/`; sementara itu pakai rekaman video. |
 | Ekstraksi faktur gagal | Tunjukkan input manual di halaman yang sama, lalu screenshot hasil ekstraksi. |
 | AI service mati | Skor risiko tetap tampil dari hasil job malam terakhir (tersimpan di database). |
 | Internet putus | Putar rekaman video, jawab pertanyaan secara lisan. |

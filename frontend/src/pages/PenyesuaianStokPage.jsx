@@ -40,6 +40,8 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
   // State mode Impor Dokumen / Migrasi Stok Awal Apotek Lama
   const [importedItems, setImportedItems] = useState([]);
   const [importInfo, setImportInfo] = useState(null);
+  // true selama daftar impor berisi data dari tombol "Contoh": bukan stok asli, tidak boleh diterapkan
+  const [isDataContoh, setIsDataContoh] = useState(false);
   const [importAlasan, setImportAlasan] = useState('Migrasi stok awal & opname massal');
   const [isParsingDoc, setIsParsingDoc] = useState(false);
 
@@ -188,6 +190,7 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
         metode: res.metode,
         pesan: res.pesan,
       });
+      setIsDataContoh(false);
     } catch (err) {
       setErrorMsg(
         err.message || 'Gagal mengekstrak dokumen. Gunakan Templat Opname CSV untuk impor pasti.'
@@ -239,6 +242,14 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
       metode: 'Data Contoh',
       pesan: 'Menampilkan contoh kombinasi pembaruan batch lama dan migrasi obat baru.',
     });
+    setIsDataContoh(true);
+  };
+
+  const handleKosongkanImpor = () => {
+    setImportedItems([]);
+    setImportInfo(null);
+    setIsDataContoh(false);
+    setErrorMsg('');
   };
 
   // Menganalisis tiap baris impor apakah memperbarui batch existing atau menambah batch baru
@@ -266,6 +277,10 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
 
   const handleApplyBulkOpname = async () => {
     if (importedItems.length === 0) return;
+    if (isDataContoh) {
+      setErrorMsg('Data contoh tidak bisa diterapkan ke inventori. Kosongkan daftar lalu unggah berkas stok asli.');
+      return;
+    }
     setLoading(true);
     setErrorMsg('');
     setSuccessMsg('');
@@ -673,6 +688,25 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
               </div>
 
               {/* Pratinjau Daftar Hasil Impor Sebelum Disimpan */}
+              {isDataContoh && previewWithMatch.length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center gap-2.5">
+                  <div className="flex items-start gap-2.5 flex-1">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Ini data contoh, bukan stok asli.</strong> Data ini hanya untuk demo dan tidak bisa
+                      diterapkan ke inventori.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleKosongkanImpor}
+                    className="shrink-0 px-3 min-h-[40px] rounded-xl border border-amber-300 bg-white hover:bg-amber-100 text-amber-800 font-bold transition"
+                  >
+                    Kosongkan Daftar
+                  </button>
+                </div>
+              )}
+
               {previewWithMatch.length > 0 && (
                 <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
                   <div className="px-4 py-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -730,9 +764,11 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
                             />
                             <button
                               type="button"
-                              onClick={() =>
-                                setImportedItems(importedItems.filter((_, i) => i !== idx))
-                              }
+                              onClick={() => {
+                                const sisa = importedItems.filter((_, i) => i !== idx);
+                                setImportedItems(sisa);
+                                if (sisa.length === 0) handleKosongkanImpor();
+                              }}
                               className="w-9 h-9 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition"
                               aria-label="Hapus baris"
                             >
@@ -752,11 +788,18 @@ export function PenyesuaianStokPage({ preselectedBatch, onDataChanged }) {
                       type="button"
                       data-testid="apply-bulk-opname-btn"
                       onClick={handleApplyBulkOpname}
-                      disabled={loading}
-                      className="btn-primary h-11 px-4 text-xs font-bold w-full sm:w-auto justify-center"
+                      disabled={loading || isDataContoh}
+                      title={isDataContoh ? 'Data contoh tidak bisa diterapkan' : undefined}
+                      className="btn-primary h-11 px-4 text-xs font-bold w-full sm:w-auto justify-center disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                       <Save className="w-4 h-4" />
-                      <span>{loading ? 'Menerapkan...' : 'Terapkan Semua ke Inventori'}</span>
+                      <span>
+                        {loading
+                          ? 'Menerapkan...'
+                          : isDataContoh
+                          ? 'Data Contoh (Tidak Bisa Diterapkan)'
+                          : 'Terapkan Semua ke Inventori'}
+                      </span>
                     </button>
                   </div>
                 </div>

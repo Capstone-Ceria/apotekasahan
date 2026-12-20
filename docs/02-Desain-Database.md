@@ -35,7 +35,7 @@ Dokumen ini mendefinisikan struktur database aplikasi SIMAAF. Skema ini menjadi 
 
 ### 1.2 DBMS dan Koneksi
 
-Database memakai **PostgreSQL di Supabase**. Backend terhubung lewat **Session Pooler** (port 5432) dengan library `pg` dan connection pool. Connection string disimpan di environment variable `DATABASE_URL` (Render dan `.env` lokal), tidak pernah di-commit ke repository atau dibagikan di grup.
+Database memakai **PostgreSQL di Supabase**. Backend terhubung lewat **Session Pooler** (port 5432) dengan library `pg` dan connection pool. Connection string disimpan di environment variable `DATABASE_URL` (`deploy/.env` di VPS dan `.env` lokal), tidak pernah di-commit ke repository atau dibagikan di grup.
 
 **Keamanan akses:** semua tabel mengaktifkan **Row Level Security (RLS) tanpa policy publik**, sehingga role `anon` Supabase tidak bisa membaca atau menulis apa pun. Satu-satunya jalur akses data adalah backend Express, yang memeriksa JWT dan peran pengguna.
 

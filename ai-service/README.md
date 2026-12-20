@@ -17,6 +17,6 @@ pip install -r requirements.txt
 uvicorn main:app --port 8002
 ```
 
-Deploy ke Vercel: buat project baru dengan Root Directory `ai-service`. Vercel mendeteksi FastAPI dari `main.py` (variabel `app`). Isi env `INTERNAL_SECRET` bila perlu.
+Deploy: berjalan sebagai container di VPS bersama backend lewat `deploy/docker-compose.yml`. Container ini tidak dibuka ke internet; backend memanggilnya di `http://ai:8000` dengan header `X-Internal-Secret` (env `PREDIKSI_SECRET`).
 
 Dashboard analitik Streamlit berada di `datascience-documentation/streamlit_app.py`. Lihat [petunjuk dashboard dan metrik](../datascience-documentation/README.md) untuk menyiapkan workbook hasil notebook dan menjalankan UI. Dashboard hanya menyajikan kartu KPI serta pie, line, dan bar chart; tidak menampilkan analisis distribusi/probabilitas.

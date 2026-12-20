@@ -44,8 +44,8 @@ function buatApp({
   // Header X-Peran hanya untuk uji lokal bila diizinkan secara eksplisit
   if (izinkanHeaderPeran) app.use(headerPeran);
 
-  const authEfektif = auth || (jwtSecret ? buatMiddlewareAuth({ jwtSecret }) : authDefault);
   const repoEfektif = repo || bisnis._repo || null;
+  const authEfektif = auth || (jwtSecret ? buatMiddlewareAuth({ jwtSecret, repo: repoEfektif }) : authDefault);
   const cacheApi = buatCacheGet(cacheOpsi);
   app.locals.cacheApi = cacheApi;
 

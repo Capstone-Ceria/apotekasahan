@@ -390,3 +390,32 @@ test('GET /batches menerima limit sampai 5000 agar frontend cukup satu request, 
     .set('Authorization', authHeader)
     .expect(400);
 });
+
+test('auth: akun yang dinonaktifkan langsung ditolak walau token lama masih berlaku', async () => {
+  const { app, repo } = buatAppLengkap();
+  const token = buatTokenJwt({ sub: 2, role: 'karyawan', email: 'karyawan@apotek.local' }, JWT_SECRET, 3600);
+  repo._db().pengguna.find((u) => u.id === 2).is_active = false;
+  const res = await request(app).get('/api/v1/obat').set('Authorization', `Bearer ${token}`).expect(401);
+  assert.equal(res.body.error_kode, 'AUTH_REQUIRED');
+});
+
+test('auth: peran mengikuti database, bukan isi token lama', async () => {
+  const { app, repo } = buatAppLengkap();
+  const token = buatTokenJwt({ sub: 1, role: 'admin', email: 'admin@apotek.local' }, JWT_SECRET, 3600);
+  repo._db().pengguna.find((u) => u.id === 1).role = 'karyawan';
+  await request(app).get('/api/v1/dashboard/analitik?bulan=2026-10').set('Authorization', `Bearer ${token}`).expect(403);
+  const me = await request(app).get('/api/v1/auth/me').set('Authorization', `Bearer ${token}`).expect(200);
+  assert.equal(me.body.data.role, 'karyawan');
+});
+
+test('auth: setelah cache cek akun habis, penonaktifan ikut berlaku', async () => {
+  const { buatMiddlewareAuth } = require('../src/auth');
+  const { repo, bisnis } = buatAppLengkap();
+  const auth = buatMiddlewareAuth({ jwtSecret: JWT_SECRET, repo, cekPenggunaTtlMs: 20 });
+  const app = buatApp({ bisnis, repo, auth, jwtSecret: JWT_SECRET, cacheOpsi: { aktif: false }, logger: loggerSenyap });
+  const token = buatTokenJwt({ sub: 2, role: 'karyawan' }, JWT_SECRET, 3600);
+  await request(app).get('/api/v1/obat').set('Authorization', `Bearer ${token}`).expect(200);
+  repo._db().pengguna.find((u) => u.id === 2).is_active = false;
+  await new Promise((r) => setTimeout(r, 40));
+  await request(app).get('/api/v1/obat').set('Authorization', `Bearer ${token}`).expect(401);
+});
