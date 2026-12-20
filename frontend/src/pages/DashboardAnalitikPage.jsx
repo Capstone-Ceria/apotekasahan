@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Boxes, CalendarDays, PackageX, RefreshCw, TrendingUp } from 'lucide-react';
+import { AlertTriangle, Boxes, CalendarDays, PackageX, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react';
 import { api, USE_MOCK } from '../services/api';
 import { formatRupiah } from '../utils/formatters';
 import { useCacheRefresh } from '../hooks/useCacheRefresh';
@@ -51,8 +51,11 @@ export function DashboardAnalitikPage({
   const bulanDiubahManual = useRef(false);
   const [bulan, setBulan] = useState(() => bulanDariTanggalAcuan(tanggalAcuan));
   const [data, setData] = useState(null);
+  const [batchList, setBatchList] = useState([]);
+  const [obatList, setObatList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [errorAnalitikKategori, setErrorAnalitikKategori] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [statusRisikoHover, setStatusRisikoHover] = useState(null);
   const [posisiTooltip, setPosisiTooltip] = useState(null);
@@ -70,9 +73,34 @@ export function DashboardAnalitikPage({
     const senyap = mode === 'senyap';
     if (manual) setRefreshing(true);
     else if (!senyap) setLoading(true);
-    if (!senyap) setError('');
+    if (!senyap) {
+      setError('');
+      setErrorAnalitikKategori('');
+    }
     try {
-      setData(await api.getDashboardAnalytics(bulan, { forceRefresh: manual }));
+      const [hasilAnalitik, hasilBatch, hasilObat] = await Promise.allSettled([
+        api.getDashboardAnalytics(bulan, { forceRefresh: manual }),
+        api.getBatches({ forceRefresh: manual }),
+        api.getObatList(),
+      ]);
+
+      if (hasilBatch.status === 'fulfilled') {
+        setBatchList(Array.isArray(hasilBatch.value?.data) ? hasilBatch.value.data : []);
+      }
+      if (hasilObat.status === 'fulfilled') {
+        setObatList(Array.isArray(hasilObat.value) ? hasilObat.value : []);
+      }
+      if (hasilBatch.status === 'rejected' || hasilObat.status === 'rejected') {
+        const galatBatch = hasilBatch.status === 'rejected' ? hasilBatch.reason : null;
+        const galatObat = hasilObat.status === 'rejected' ? hasilObat.reason : null;
+        console.error('Gagal memuat batch atau obat untuk rekomendasi kategori:', galatBatch || galatObat);
+        setErrorAnalitikKategori('Data batch atau obat tidak dapat dimuat. Rekomendasi kategori belum tersedia.');
+      } else {
+        setErrorAnalitikKategori('');
+      }
+
+      if (hasilAnalitik.status === 'rejected') throw hasilAnalitik.reason;
+      setData(hasilAnalitik.value);
     } catch (e) {
       console.error('Gagal memuat analitik dashboard:', e);
       setError(e.message || 'Gagal memuat data analitik.');
@@ -101,7 +129,7 @@ export function DashboardAnalitikPage({
     },
     {
       label: 'Jumlah Batch Berisiko',
-      description: `Pada periode ${periode}`,
+      description: `ED ${periode} • risiko tinggi/retur lewat batas`,
       value: Number(data?.jumlah_batch_berisiko || 0),
       icon: AlertTriangle,
       iconClass: 'bg-amber-50 text-amber-700',
@@ -139,6 +167,31 @@ export function DashboardAnalitikPage({
     0,
     ...penjualanKategoriTerurut.map((item) => Number(item.total_penjualan) || 0),
   );
+  const normalisasiKategori = (kategori) => String(kategori || 'Tanpa Kategori').trim().toLocaleLowerCase('id-ID');
+  const kategoriDenganPenjualan = penjualanKategori
+    .filter((item) => item.total_penjualan !== null
+      && item.total_penjualan !== undefined
+      && Number.isFinite(Number(item.total_penjualan)))
+    .map((item) => ({
+      ...item,
+      kategori: item.kategori || 'Tanpa Kategori',
+      nilai: Number(item.total_penjualan),
+    }))
+    .sort((a, b) => b.nilai - a.nilai || a.kategori.localeCompare(b.kategori));
+  const obatPerId = new Map(obatList.map((obat) => [String(obat.id), obat]));
+  const batchAktifDenganKategori = batchList
+    .filter((batch) => Number(batch.jumlah_saat_ini) > 0
+      && !['sudah_diretur', 'dibuang'].includes(batch.status_retur)
+      && batch.status_batch !== 'dibuang')
+    .map((batch) => {
+      const obat = obatPerId.get(String(batch.obat_id ?? batch.obat?.id));
+      return {
+        ...batch,
+        kategori: batch.kategori || batch.obat?.kategori || obat?.kategori || 'Tanpa Kategori',
+        nama_obat: batch.nama_obat || batch.obat?.nama_obat || obat?.nama_obat || obat?.nama || 'Obat tanpa nama',
+        satuan: batch.satuan || batch.obat?.satuan || obat?.satuan || 'unit',
+      };
+    });
   const penjualan12Bulan = Array.isArray(data?.penjualan_12_bulan)
     ? data.penjualan_12_bulan
     : [];
@@ -216,6 +269,132 @@ export function DashboardAnalitikPage({
         : 'retur';
     onNavigateToPengingat?.(tab);
   };
+  const rekomendasi = [];
+  const jumlahBatchBerisiko = Number(data?.jumlah_batch_berisiko) || 0;
+  const nilaiStokKedaluwarsa = Number(data?.nilai_stok_kedaluwarsa);
+  const jumlahRisikoTinggi = distribusiStatusRisiko
+    .filter((item) => item.status_risiko === 'tinggi')
+    .reduce((total, item) => total + (Number(item.jumlah_batch) || 0), 0);
+  const jumlahRisikoSedang = distribusiStatusRisiko
+    .filter((item) => item.status_risiko === 'sedang')
+    .reduce((total, item) => total + (Number(item.jumlah_batch) || 0), 0);
+  const ringkasObatBerdasarkanRisiko = (kategori, statusRisiko) => {
+    const obatTerkait = new Map();
+    batchAktifDenganKategori
+      .filter((batch) => normalisasiKategori(batch.kategori) === normalisasiKategori(kategori)
+        && batch.status_risiko === statusRisiko)
+      .forEach((batch) => {
+        const kunciObat = String(batch.obat_id ?? batch.obat?.id ?? batch.nama_obat);
+        const ringkasan = obatTerkait.get(kunciObat) || {
+          nama: batch.nama_obat,
+          jumlahBatch: 0,
+          jumlahStok: 0,
+          satuan: batch.satuan,
+        };
+        ringkasan.jumlahBatch += 1;
+        ringkasan.jumlahStok += Number(batch.jumlah_saat_ini) || 0;
+        obatTerkait.set(kunciObat, ringkasan);
+      });
+    return [...obatTerkait.values()];
+  };
+  const formatDaftarObat = (obatTerkait) => obatTerkait
+    .map((obat) => `${obat.nama} (${obat.jumlahBatch} batch, stok ${new Intl.NumberFormat('id-ID').format(obat.jumlahStok)} ${obat.satuan})`)
+    .join('; ');
+
+  if (jumlahBatchBerisiko > 0) {
+    rekomendasi.push({
+      judul: 'Tindak lanjuti risiko pada periode terpilih',
+      detail: `${new Intl.NumberFormat('id-ID').format(jumlahBatchBerisiko)} batch memenuhi kriteria risiko dengan tanggal kedaluwarsa pada ${periode}. Tinjau tindakan sesuai status batch.`,
+      aksi: 'Buka pengingat',
+      jalankan: () => onNavigateToPengingat?.('lewat_batas'),
+      warna: 'rose',
+      ikon: AlertTriangle,
+    });
+  }
+
+  if (jumlahRisikoTinggi > 0 || jumlahRisikoSedang > 0) {
+    rekomendasi.push({
+      judul: 'Tindak lanjuti batch risiko tinggi dan sedang',
+      detail: `Diagram menunjukkan ${new Intl.NumberFormat('id-ID').format(jumlahRisikoTinggi)} batch aktif berisiko tinggi dan ${new Intl.NumberFormat('id-ID').format(jumlahRisikoSedang)} berisiko sedang dari berbagai bulan ED. Prioritaskan batch risiko tinggi, lalu pantau batas retur batch risiko sedang.`,
+      aksi: 'Buka pengingat prioritas',
+      jalankan: () => bukaPengingatUntukRisiko(jumlahRisikoTinggi > 0 ? 'tinggi' : 'sedang'),
+      warna: jumlahRisikoTinggi > 0 ? 'rose' : 'amber',
+      ikon: AlertTriangle,
+    });
+  }
+
+  if (!errorAnalitikKategori && kategoriDenganPenjualan.length >= 2) {
+    const kategoriTertinggi = kategoriDenganPenjualan[0];
+    const kategoriTerendah = kategoriDenganPenjualan[kategoriDenganPenjualan.length - 1];
+    const obatRisikoRendah = ringkasObatBerdasarkanRisiko(kategoriTertinggi.kategori, 'rendah');
+    const obatRisikoTinggi = ringkasObatBerdasarkanRisiko(kategoriTerendah.kategori, 'tinggi');
+
+    rekomendasi.push({
+      judul: 'Prioritaskan stok kategori penjualan tertinggi',
+      detail: `Kategori dengan penjualan tertinggi tercatat adalah ${kategoriTertinggi.kategori} (${rupiahAtauKosong(kategoriTertinggi.nilai)}). Obat dengan batch risiko rendah: ${obatRisikoRendah.length > 0 ? formatDaftarObat(obatRisikoRendah) : 'belum ditemukan pada stok aktif'}. Pertimbangkan sebagai prioritas pemantauan/pengadaan setelah memeriksa kebutuhan dan stok tersedia.`,
+      aksi: 'Lihat kategori',
+      jalankan: () => onNavigateToLaporan?.(filterLaporanUntukBulan(bulan, kategoriTertinggi.kategori)),
+      warna: 'emerald',
+      ikon: Boxes,
+    });
+
+    rekomendasi.push({
+      judul: 'Evaluasi pergerakan kategori penjualan terendah',
+      detail: `Di antara kategori dengan transaksi tercatat, penjualan terendah adalah ${kategoriTerendah.kategori} (${rupiahAtauKosong(kategoriTerendah.nilai)}). Obat dengan batch risiko tinggi: ${obatRisikoTinggi.length > 0 ? formatDaftarObat(obatRisikoTinggi) : 'belum ditemukan pada stok aktif'}. Evaluasi pergerakan penjualan dan rencana stok untuk kategori ini.`,
+      aksi: 'Lihat kategori',
+      jalankan: () => onNavigateToLaporan?.(filterLaporanUntukBulan(bulan, kategoriTerendah.kategori)),
+      warna: 'amber',
+      ikon: TrendingDown,
+    });
+  }
+
+  if (Number.isFinite(nilaiStokKedaluwarsa) && nilaiStokKedaluwarsa > 0) {
+    rekomendasi.push({
+      judul: 'Tindak lanjuti stok kedaluwarsa',
+      detail: `Nilai stok yang melewati jendela retur pada ${periode} sebesar ${rupiahAtauKosong(nilaiStokKedaluwarsa)}. Evaluasi retur atau penanganan sesuai SOP.`,
+      aksi: 'Lihat pengingat',
+      jalankan: () => onNavigateToPengingat?.('kedaluwarsa'),
+      warna: 'amber',
+      ikon: PackageX,
+    });
+  }
+
+  const indeksBulanTerpilih = titikPenjualan.findIndex((titik) => titik.bulanKey === bulan);
+  const penjualanTerpilih = indeksBulanTerpilih >= 0 ? titikPenjualan[indeksBulanTerpilih] : null;
+  const penjualanSebelumnya = indeksBulanTerpilih > 0 ? titikPenjualan[indeksBulanTerpilih - 1] : null;
+  if (penjualanTerpilih && penjualanSebelumnya?.nilai > 0) {
+    const perubahanPenjualan = (penjualanTerpilih.nilai - penjualanSebelumnya.nilai) / penjualanSebelumnya.nilai;
+    if (perubahanPenjualan <= -0.2) {
+      rekomendasi.push({
+        judul: 'Evaluasi tren penjualan',
+        detail: `Jumlah unit terjual turun ${new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 0 }).format(Math.abs(perubahanPenjualan))} dibanding bulan sebelumnya. Tinjau kebutuhan pengadaan dan stok berdasarkan pergerakan terbaru.`,
+        aksi: 'Lihat laporan',
+        jalankan: () => onNavigateToLaporan?.(filterLaporanUntukBulan(bulan)),
+        warna: 'amber',
+        ikon: TrendingDown,
+      });
+    } else if (perubahanPenjualan >= 0.2) {
+      rekomendasi.push({
+        judul: 'Sesuaikan stok dengan kenaikan penjualan',
+        detail: `Jumlah unit terjual naik ${new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 0 }).format(perubahanPenjualan)} dibanding bulan sebelumnya. Pantau ketersediaan stok agar sesuai dengan tren.`,
+        aksi: 'Lihat laporan',
+        jalankan: () => onNavigateToLaporan?.(filterLaporanUntukBulan(bulan)),
+        warna: 'sky',
+        ikon: TrendingUp,
+      });
+    }
+  }
+
+  if (rekomendasi.length === 0 && !loading && !error) {
+    rekomendasi.push({
+      judul: 'Pertahankan pemantauan rutin',
+      detail: data?.nilai_stok_kedaluwarsa === null || data?.nilai_stok_kedaluwarsa === undefined
+        ? 'Belum ada temuan yang dapat disimpulkan dari data saat ini. Lengkapi harga acuan dan pencatatan transaksi agar analisis lebih akurat.'
+        : 'Tidak ada batch berisiko atau nilai stok kedaluwarsa yang terdeteksi pada periode ini. Pantau kembali setiap pergantian periode.',
+      warna: 'emerald',
+      ikon: TrendingUp,
+    });
+  }
 
   return (
     <div className="space-y-3">
@@ -640,6 +819,83 @@ export function DashboardAnalitikPage({
               </span>
             </div>
           </div>
+        )}
+      </section>
+
+      <section aria-label="Rekomendasi berdasarkan analitik" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+        <div>
+          <h2 className="text-sm font-extrabold text-slate-900">Rekomendasi Operasional</h2>
+          <p className="mt-0.5 text-[11px] font-medium text-slate-500">
+            Saran berdasarkan KPI persediaan, distribusi risiko, dan tren penjualan {periode}.
+          </p>
+        </div>
+        {loading ? (
+          <div className="mt-4 h-16 animate-pulse rounded-xl bg-slate-100" />
+        ) : error ? (
+          <p className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+            Rekomendasi belum dapat dibuat karena data analitik gagal dimuat.
+          </p>
+        ) : (
+          <>
+            {errorAnalitikKategori && (
+              <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                {errorAnalitikKategori}
+              </p>
+            )}
+            {kategoriDenganPenjualan.length === 0 && !errorAnalitikKategori && (
+              <p role="status" className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">
+                {penjualanKategori.length === 0
+                  ? `Belum ada transaksi untuk membandingkan kategori pada ${periode}.`
+                  : 'Nilai penjualan kategori belum tersedia untuk menentukan kategori tertinggi dan terendah.'}
+              </p>
+            )}
+            {kategoriDenganPenjualan.length === 1 && (
+              <p role="status" className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">
+                Perbandingan kategori tertinggi dan terendah memerlukan transaksi pada sedikitnya dua kategori.
+              </p>
+            )}
+            <ul className="mt-4 grid grid-cols-1 gap-3">
+              {rekomendasi.map(({ judul, detail, aksi, jalankan, warna, ikon: Icon }) => (
+                <li
+                  key={judul}
+                  className={`rounded-xl border p-3 ${
+                    warna === 'rose'
+                      ? 'border-rose-200 bg-rose-50/70'
+                      : warna === 'amber'
+                        ? 'border-amber-200 bg-amber-50/70'
+                        : warna === 'sky'
+                          ? 'border-sky-200 bg-sky-50/70'
+                          : 'border-emerald-200 bg-emerald-50/70'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${
+                      warna === 'rose'
+                        ? 'text-rose-700'
+                        : warna === 'amber'
+                          ? 'text-amber-700'
+                          : warna === 'sky'
+                            ? 'text-sky-700'
+                            : 'text-emerald-700'
+                    }`} />
+                    <div className="min-w-0">
+                      <h3 className="text-xs font-extrabold text-slate-900">{judul}</h3>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600">{detail}</p>
+                      {aksi && (
+                        <button
+                          type="button"
+                          onClick={jalankan}
+                          className="mt-2 text-xs font-bold text-emerald-800 underline decoration-emerald-300 underline-offset-2 hover:text-emerald-950"
+                        >
+                          {aksi}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </section>
 
