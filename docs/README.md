@@ -32,7 +32,7 @@ Dokumen perancangan sistem tersedia dalam format Markdown (.md) dan PDF:
 | 3 | **Kontrak API (API Contract)** | [`03-API-Contract.md`](03-API-Contract.md) | [`03-API-Contract.pdf`](03-API-Contract.pdf) | Spesifikasi REST API `/api/v1/...`, format JSON standar, upload faktur, opname, serta modul integrasi lanjutan. |
 | 4 | **Spesifikasi UI/UX & Frontend** | [`04-Spesifikasi-UI.md`](04-Spesifikasi-UI.md) | [`04-Spesifikasi-UI.pdf`](04-Spesifikasi-UI.pdf) | Design system (Tailwind CSS), layout navigasi, flow interaksi user, dan struktur halaman. |
 | 5 | **Rencana Pengujian (Test Plan)** | [`05-Rencana-Pengujian.md`](05-Rencana-Pengujian.md) | [`05-Rencana-Pengujian.pdf`](05-Rencana-Pengujian.pdf) | Skenario uji fungsional & negatif, penanganan error, formulir User Acceptance Testing (UAT). |
-| 6 | **Panduan Pengguna (User Manual)** | [`06-Panduan-Pengguna.md`](06-Panduan-Pengguna.md) | [`06-Panduan-Pengguna.pdf`](06-Panduan-Pengguna.pdf) | Panduan operasional untuk pengelola dan karyawan apotek: input faktur, pemantauan retur, dan opname stok fisik. |
+| 6 | **Panduan Pengguna (User Manual)** | - | [`06-Panduan-Pengguna.pdf`](06-Panduan-Pengguna.pdf) | Panduan bergambar (versi 2.0) untuk pemilik dan karyawan apotek: input faktur, stok, retur dan BAP, opname, cek risiko AI, kalender, laporan, pengaturan, pemakaian di HP, dan pemecahan masalah. |
 | 7 | **Skenario Demo** | [`07-Skenario-Demo.md`](07-Skenario-Demo.md) | - | Urutan demo ke PIC UMKM dan asesor, akun, data contoh, checklist sebelum demo, dan rencana cadangan. |
 | 8 | **Ringkasan Integrasi Backend** | [`BACKEND_SPECIFICATION.md`](BACKEND_SPECIFICATION.md) | - | Ringkasan kebutuhan penggabungan frontend-backend dan daftar fallback state sementara di sisi klien. |
 
