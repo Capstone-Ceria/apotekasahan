@@ -6,8 +6,8 @@ SIMAAF membantu apotek kecil mencegah kerugian dari obat kedaluwarsa. Aplikasi i
 
 | | |
 |---|---|
-| Aplikasi (frontend) | https://demosimaaf.web.id |
-| Backend API | `https://<nama-service>.onrender.com/api/v1` (isi setelah deploy Render final) |
+| Aplikasi (frontend) | https://demosimaaf.web.id (cadangan: https://simaaf-demo.vercel.app) |
+| Backend API | https://simaaf.43-173-39-25.sslip.io/api/v1 (cek: `/api/v1/health`) |
 | Model AI (`model_risk.joblib`) | `<link Google Drive, akses untuk capstone@student.devacademy.id>` |
 | Dokumentasi lengkap | [`docs/`](docs/README.md) |
 
@@ -17,7 +17,7 @@ SIMAAF membantu apotek kecil mencegah kerugian dari obat kedaluwarsa. Aplikasi i
 
 | Fitur | Keterangan |
 |---|---|
-| **Input faktur** | Barang masuk dicatat per batch (nomor batch, tanggal kedaluwarsa, jumlah, harga). Faktur bisa diisi manual atau diekstrak otomatis dari foto faktur (Gemini, lewat AI service). |
+| **Input faktur** | Barang masuk dicatat per batch (nomor batch, tanggal kedaluwarsa, jumlah, harga). Faktur bisa diisi manual, diimpor dari Excel/CSV, atau diekstrak dari foto faktur dengan Token AI (Gemini/OpenAI). Hasil ekstraksi selalu ditinjau di tabel koreksi sebelum disimpan. |
 | **Batas retur otomatis** | `batas_retur = tanggal kedaluwarsa − aturan retur distributor (bulan)`. Distributor tanpa retur ditandai `tidak_bisa_diretur`. |
 | **Pengingat & retur** | Daftar batch yang mendekati batas retur, mendekati kedaluwarsa, atau stoknya menipis. Batch bisa dicatat diretur, dibuang, atau diprioritaskan jual. |
 | **Prediksi risiko (AI)** | Skor 0–1 per batch dari model klasifikasi (FastAPI + scikit-learn), diperbarui otomatis setiap malam. |
@@ -35,20 +35,19 @@ Browser (laptop / HP)
 Frontend  React 18 + Vite + Tailwind CSS ............ Vercel
    │  REST /api/v1  (JWT Bearer)
    ▼
-Backend   Node.js 22 + Express + Joi ................ Render
+Backend   Node.js 22 + Express + Joi ......... VPS (Docker + Caddy HTTPS)
    │                         │
-   │ HTTP (PREDIKSI_URL /    │ SQL (pg, connection pool)
-   │  AI_SERVICE_URL)        │
+   │ HTTP internal Docker    │ SQL (pg, connection pool)
    ▼                         ▼
-AI Service FastAPI        Database PostgreSQL ......... Supabase
+AI Service FastAPI ... VPS   Database PostgreSQL ......... Supabase
  ├─ /predict-risk (scikit-learn)
  ├─ /predict-risk/batch (scikit-learn)
  └─ /ocr-faktur (Gemini, GEMINI_API_KEY server-side)
 
-GitHub Actions ── setiap malam ──► POST /api/v1/risiko/hitung-ulang-malam
+Penjadwal di backend ── setiap 02:00 WIB ──► hitung ulang skor risiko semua batch aktif
 ```
 
-Frontend **tidak** memanggil AI service atau database secara langsung. Semua akses lewat backend Express — termasuk unggah foto faktur (`POST /api/v1/faktur/ekstrak`) yang diteruskan backend ke FastAPI `/ocr-faktur` dengan `X-Internal-Secret`. Tidak ada token AI yang diketik pengguna di browser.
+Frontend **tidak** memanggil AI service atau database secara langsung. Semua akses lewat backend Express — termasuk unggah foto faktur dan foto kartu stok (`POST /api/v1/faktur/ekstrak`, `mode` = `faktur` atau `kartu_stok`) yang diteruskan backend ke FastAPI `/ocr-faktur` dengan `X-Internal-Secret`. AI service tidak dibuka ke internet, hanya bisa diakses backend lewat jaringan internal Docker. Tidak ada token AI yang diketik pengguna di browser.
 
 ## Struktur Repositori
 
@@ -64,7 +63,8 @@ apotekasahan/
 │   └── test/                   tes node:test
 ├── ai-service/        FastAPI + model risiko + skrip pelatihan
 ├── docs/              SRS, desain database, kontrak API, UI, uji, panduan
-└── .github/workflows/ deploy Vercel + job risiko malam
+├── deploy/            docker-compose + Caddyfile untuk VPS
+└── .github/workflows/ tes otomatis, deploy Vercel, pemicu manual risiko malam
 ```
 
 ## Menjalankan di Lokal
@@ -123,7 +123,7 @@ npm run dev                  # http://localhost:5173
 
 ## Environment Variable
 
-Nilai rahasia **hanya** diisi di `.env` lokal, dashboard Render/Vercel, atau GitHub Secrets. Jangan pernah di-commit atau dibagikan di channel grup.
+Nilai rahasia **hanya** diisi di `.env` lokal, `deploy/.env` di VPS, dashboard Vercel, atau GitHub Secrets. Jangan pernah di-commit atau dibagikan di channel grup.
 
 | Variabel | Lokasi | Keterangan |
 |---|---|---|
@@ -144,17 +144,21 @@ Nilai rahasia **hanya** diisi di `.env` lokal, dashboard Render/Vercel, atau Git
 | `IZINKAN_HEADER_PERAN` | backend | Hanya untuk uji lokal. Server menolak start bila `true` saat `DATABASE_URL` terisi |
 | `VITE_API_BASE_URL` | frontend | URL backend + `/api/v1` |
 | `VITE_USE_MOCK` | frontend | `false` untuk produksi (label `Data Simulasi` dan mode mock ikut nonaktif) |
-| `BACKEND_API_URL` | GitHub Secrets | Dipakai workflow `risiko-malam.yml` (pukul 02:00 WIB) |
+| `JADWAL_RISIKO_AKTIF` / `JADWAL_RISIKO_JAM` | backend | Penjadwal pembaruan risiko di backend. Di VPS: `true` dan `02:00` (WIB) |
+| `BACKEND_API_URL` | GitHub Secrets (opsional) | Dipakai workflow `risiko-malam.yml` bila dipicu manual dari tab Actions |
+| `AI_SERVICE_URL` | GitHub Secrets (opsional) | Warm-up AI service pada workflow `risiko-malam.yml` (tidak dipakai di VPS) |
+| `GEMINI_API_KEY` | ai-service (`deploy/.env`) | Kunci Gemini untuk OCR faktur & kartu stok. Hanya di server, tidak pernah di frontend |
 | `INTERNAL_SECRET` | ai-service (opsional) | Jika diisi, harus sama dengan `PREDIKSI_SECRET` backend pada header `X-Internal-Secret` |
 
 ## Deploy
 
 | Komponen | Platform | Catatan |
 |---|---|---|
-| Frontend | Vercel | Root build diatur di `vercel.json`. Set `VITE_API_BASE_URL` dan `VITE_USE_MOCK=false`. |
-| Backend | Render (Web Service) | Root `backend`, build `npm install`, start `npm start`. Isi env di atas. |
-| AI Service | Render (Web Service) | Root `ai-service`, start `uvicorn main:app --host 0.0.0.0 --port $PORT`. |
+| Frontend | Vercel | Root build diatur di `vercel.json`. Set `VITE_API_BASE_URL` dan `VITE_USE_MOCK=false`. Deploy otomatis setiap push ke `main`. |
+| Backend + AI Service | VPS (Docker Compose) | Salin `deploy/.env.example` jadi `deploy/.env` lalu isi. Dari folder `deploy/`: `sudo docker compose up -d --build`. HTTPS lewat Caddy di host (blok `deploy/Caddyfile`). Setelah `git pull`, jalankan perintah yang sama untuk memperbarui. |
 | Database | Supabase | Migrasi lewat `npm run db:migrate:supabase`. RLS aktif tanpa policy publik. |
+
+Setiap push ke `main` juga menjalankan tes backend dan build frontend lewat workflow `tes.yml` di GitHub Actions.
 
 ## Model AI & Metrik Evaluasi
 
@@ -177,10 +181,10 @@ Model risiko (`ai-service/model_risk.joblib`) adalah **Random Forest** dengan 13
 Foto/PDF faktur diproses server-side: `Browser → Backend POST /api/v1/faktur/ekstrak → FastAPI POST /ocr-faktur (X-Internal-Secret) → Gemini`. Pengujian yang dapat dijalankan ulang:
 
 ```bash
-# 12 tes unit/endpoint OCR tanpa kuota Gemini (mock)
+# 21 tes AI service (OCR + evaluasi OCR) tanpa kuota Gemini (mock)
 cd ai-service && python -m unittest discover -s tests -v
 
-# 8 tes proxy OCR backend (node:test)
+# 9 tes proxy OCR backend (node:test)
 cd backend && node --test test/ocr.test.js
 ```
 

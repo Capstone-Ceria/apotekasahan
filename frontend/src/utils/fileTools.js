@@ -1,3 +1,6 @@
+const BATAS_FOTO_BYTE = 5 * 1024 * 1024;
+const BATAS_DOKUMEN_BYTE = 10 * 1024 * 1024;
+
 const AI_CONFIG_KEY = 'simaaf_ai_config';
 // API key disimpan terpisah di sessionStorage: hilang saat tab/browser ditutup atau logout,
 // tidak menetap di localStorage. Provider & model (bukan rahasia) tetap di localStorage.
@@ -442,6 +445,8 @@ async function callAiExtraction({ aiConfig, isImage, mimeType, base64, documentT
     'Ekstrak daftar penerimaan faktur obat apotek dari berkas berikut.',
     `Daftar referensi obat apotek: [${obatRef}].`,
     `Daftar referensi distributor PBF: [${pbfRef}].`,
+    'Jika berkas berupa kartu stok atau catatan stok (ada kolom masuk/keluar/sisa), isi "jumlah" dengan SISA STOK TERAKHIR (nilai "sisa akhir" atau kolom sisa pada baris paling bawah), bukan jumlah masuk.',
+    'Jika teks tidak terbaca jelas (buram, terpotong, atau gelap), JANGAN menebak: kembalikan "items": [].',
     'Kembalikan HANYA JSON valid dengan format:',
     '{"nomor_faktur":"string","nama_distributor":"string","items":[{"nama_obat":"string","nomor_batch":"string","tanggal_kedaluwarsa":"YYYY-MM-DD","jumlah":number,"harga_beli_satuan":number,"satuan":"string"}]}',
   ].join('\n');
@@ -548,6 +553,16 @@ export async function parseUploadedDocument(file, obatList = [], distributors = 
   const isOfficeZip = /\.(docx|xlsx)$/i.test(name);
   const aiConfig = getAiConfig();
   const hasToken = Boolean(aiConfig.apiKey);
+
+  // Batas ukuran berlaku untuk semua halaman yang memakai parser ini (Input Faktur, Inventori, Stok Opname).
+  // Foto/PDF 5 MB sesuai kontrak API; Excel/CSV/dokumen lebih longgar karena berkas stok bisa besar.
+  const ukuran = Number(file?.size) || 0;
+  if ((isImage || isPdf) && ukuran > BATAS_FOTO_BYTE) {
+    throw new Error('Ukuran berkas melebihi batas maksimal 5MB. Silakan kompres atau pilih foto lain.');
+  }
+  if (!isImage && !isPdf && ukuran > BATAS_DOKUMEN_BYTE) {
+    throw new Error('Ukuran berkas melebihi batas maksimal 10MB. Pecah berkas menjadi beberapa bagian.');
+  }
 
   // Alur gambar atau PDF: selalu panggil OCR server-side (Gemini di AI service).
   // Tanpa fallback ke data simulasi; kegagalan dilempar sebagai error yang jelas.

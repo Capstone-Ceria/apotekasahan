@@ -95,57 +95,83 @@ function ekstrakBearerToken(req) {
   return m ? m[1].trim() : null;
 }
 
-function buatMiddlewareAuth({ jwtSecret } = {}) {
-  function pasangUserDariToken(req) {
+const CEK_PENGGUNA_TTL_MS = 30 * 1000;
+
+/**
+ * Cek akun di database dengan cache singkat. Token JWT berlaku 12 jam, jadi tanpa cek ini
+ * akun yang dinonaktifkan atau diturunkan perannya tetap bisa mengakses API sampai token habis.
+ * Cache 30 detik menjaga query ke database tetap ringan.
+ */
+function buatCekPengguna(repo, { ttlMs = CEK_PENGGUNA_TTL_MS, sekarangFn = () => Date.now() } = {}) {
+  if (!repo || typeof repo.ambilPenggunaById !== 'function') return null;
+  const cache = new Map();
+  return async function cekPengguna(id) {
+    const kunci = String(id);
+    const now = sekarangFn();
+    const tersimpan = cache.get(kunci);
+    if (tersimpan && now < tersimpan.kedaluwarsa) return tersimpan.nilai;
+    const p = await repo.ambilPenggunaById(id);
+    const nilai = p && p.is_active !== false ? { nama: p.nama, email: p.email, role: p.role } : null;
+    if (cache.size > 1000) cache.clear();
+    cache.set(kunci, { nilai, kedaluwarsa: now + ttlMs });
+    return nilai;
+  };
+}
+
+function buatMiddlewareAuth({ jwtSecret, repo, cekPenggunaTtlMs } = {}) {
+  const cekPengguna = buatCekPengguna(repo, cekPenggunaTtlMs ? { ttlMs: cekPenggunaTtlMs } : {});
+
+  async function pasangUserDariToken(req) {
     if (req.user) return req.user;
+    if (req._authSudahDicek) return null;
+    req._authSudahDicek = true;
     if (!jwtSecret) return null;
     const token = ekstrakBearerToken(req);
     if (!token) return null;
     const payload = verifikasiTokenJwt(token, jwtSecret);
     if (!payload || !payload.sub || !payload.role) return null;
-    req.user = {
+    let user = {
       id: payload.sub,
       nama: payload.nama || 'Petugas Apotek',
       email: payload.email || null,
       role: payload.role,
     };
+    if (cekPengguna) {
+      const terkini = await cekPengguna(payload.sub);
+      if (!terkini) return null; // akun dihapus / dinonaktifkan
+      // Peran dan nama mengikuti database, bukan isi token lama
+      user = { ...user, nama: terkini.nama || user.nama, email: terkini.email ?? user.email, role: terkini.role };
+    }
+    req.user = user;
     return req.user;
   }
 
+  const tolak401 = (res) => res.status(401).json({
+    sukses: false,
+    pesan: 'Sesi tidak valid, silakan login ulang',
+    error_kode: 'AUTH_REQUIRED',
+  });
+
   return {
     pasangUserOpsional(req, _res, next) {
-      pasangUserDariToken(req);
-      return next();
+      pasangUserDariToken(req).then(() => next(), next);
     },
 
     wajibLogin(req, res, next) {
-      const user = pasangUserDariToken(req);
-      if (!user) {
-        return res.status(401).json({
-          sukses: false,
-          pesan: 'Sesi tidak valid, silakan login ulang',
-          error_kode: 'AUTH_REQUIRED',
-        });
-      }
-      return next();
+      pasangUserDariToken(req).then((user) => (user ? next() : tolak401(res)), next);
     },
     wajibAdmin(req, res, next) {
-      const user = pasangUserDariToken(req);
-      if (!user) {
-        return res.status(401).json({
-          sukses: false,
-          pesan: 'Sesi tidak valid, silakan login ulang',
-          error_kode: 'AUTH_REQUIRED',
-        });
-      }
-      if (user.role !== 'admin') {
-        return res.status(403).json({
-          sukses: false,
-          pesan: 'Hanya admin yang boleh mengakses fitur ini',
-          error_kode: 'AUTH_FORBIDDEN',
-        });
-      }
-      return next();
+      pasangUserDariToken(req).then((user) => {
+        if (!user) return tolak401(res);
+        if (user.role !== 'admin') {
+          return res.status(403).json({
+            sukses: false,
+            pesan: 'Hanya admin yang boleh mengakses fitur ini',
+            error_kode: 'AUTH_FORBIDDEN',
+          });
+        }
+        return next();
+      }, next);
     },
   };
 }

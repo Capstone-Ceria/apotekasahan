@@ -12,7 +12,7 @@
 
 | ID Anggota | Nama | Peran | Tanggung Jawab Utama |
 |---|---|---|---|
-| `fs834b6x0369` | **Charlene Silver** | AI Full-Stack Developer | Arsitektur Backend (Express.js), Autentikasi JWT, Deployment Render, Dokumen SRS & Database |
+| `fs834b6x0369` | **Charlene Silver** | AI Full-Stack Developer | Arsitektur Backend (Express.js), Autentikasi JWT, Deployment VPS, Dokumen SRS & Database |
 | `fs123b6y0469` | **Dio Stania Adinata** | AI Full-Stack Developer | Logika Bisnis Batas Retur, Integrasi Model Risiko, Koordinasi Pengujian Sistem |
 | `fs007b6y1954` | **Nugroho Anjar Abidin** | AI Full-Stack Developer | Tampilan Frontend (React + Vite + Tailwind CSS), UI Aplikasi & Pengaturan, Deployment Vercel |
 | `ds014b6y1893` | **Kendrick Raphael Ticoalu** | Data Science Specialist | Pengumpulan Data, Skema Dataset Sintetis, Visualisasi Dashboard Persediaan |
@@ -47,12 +47,11 @@ Dokumen perancangan sistem tersedia dalam format Markdown (.md) dan PDF:
 [ Frontend: React 18 + Vite + Tailwind CSS ] (Hosting: Vercel)
              │  REST API calls (JWT Bearer)
              ▼
-[ Backend: Node.js + Express.js ] (Hosting: Render)
+[ Backend: Node.js + Express.js ] (Hosting: VPS, Docker + Caddy)
       │                     │
       │ Internal Call       │ SQL Query (Connection Pool)
       ▼                     ▼
-[ AI Service: FastAPI ]  [ Database: PostgreSQL ] (Hosting: Supabase)
-   ├─ Gemini Vision (Ekstraksi Faktur)
+[ AI Service: FastAPI ] (VPS, jaringan internal Docker)   [ Database: PostgreSQL ] (Hosting: Supabase)
    └─ Scikit-Learn (Model Klasifikasi Risiko Retur Mandiri)
 ```
 
