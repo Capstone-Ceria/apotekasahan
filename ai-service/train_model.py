@@ -1,6 +1,6 @@
 """
 Training Pipeline: Prediksi Risiko Kedaluwarsa Batch Obat (Apotek Asahan Farma)
-Catatan: Menggunakan data sintetis (data-apotek-bersih.xlsx) yang disiapkan tim Data Science.
+Catatan: Menggunakan data sintetis hasil ekspor notebook analisis.
 """
 
 import os
@@ -32,21 +32,53 @@ except ImportError:
     print("[INFO] xgboost belum terinstal. Menggunakan HistGradientBoostingClassifier sebagai pengganti.")
 
 
-DATA_PATH = "data-apotek-bersih.xlsx"
-MODEL_OUTPUT_PATH = "model_risk.joblib"
-CHART_OUTPUT_PATH = "feature_importance.png"
+SERVICE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_PATH = os.path.join(SERVICE_DIR, "data-apotek-bersih-notebook.xlsx")
+MODEL_OUTPUT_PATH = os.path.join(SERVICE_DIR, "model_risk.joblib")
+CHART_OUTPUT_PATH = os.path.join(SERVICE_DIR, "feature_importance.png")
 
 
 def load_and_prepare_data(filepath: str):
     if not os.path.exists(filepath):
         raise FileNotFoundError(
-            f"File '{filepath}' tidak ditemukan. Letakkan di folder yang sama dengan train_model.py."
+            f"File '{filepath}' tidak ditemukan. Jalankan bagian ekspor dataset training "
+            "pada datascience-documentation/Analisis_Data_Apotek_Asahan_Farma.ipynb terlebih dahulu."
         )
 
     obat = pd.read_excel(filepath, sheet_name="04_obat")
     dist = pd.read_excel(filepath, sheet_name="05_distributor")
     batch = pd.read_excel(filepath, sheet_name="06_batch")
     tx = pd.read_excel(filepath, sheet_name="07_transaksi_keluar")
+    required_columns = {
+        "04_obat": {"obat_id", "kategori", "satuan", "perlu_resep"},
+        "05_distributor": {"dist_id", "diskon_umum_persen"},
+        "06_batch": {
+            "batch_id",
+            "obat_id",
+            "dist_id",
+            "tanpa_exp",
+            "qty_masuk",
+            "harga",
+            "nilai_masuk",
+            "umur_exp_hari_saat_masuk",
+            "aturan_retur_bulan",
+            "boleh_retur",
+            "status_akhir",
+        },
+        "07_transaksi_keluar": {"tanggal", "batch_id", "obat_id", "jumlah", "jenis"},
+    }
+    for sheet_name, dataframe in [
+        ("04_obat", obat),
+        ("05_distributor", dist),
+        ("06_batch", batch),
+        ("07_transaksi_keluar", tx),
+    ]:
+        missing_columns = required_columns[sheet_name] - set(dataframe.columns)
+        if missing_columns:
+            raise ValueError(
+                f"Sheet '{sheet_name}' pada '{filepath}' tidak memiliki kolom wajib: "
+                f"{sorted(missing_columns)}"
+            )
 
     # 1. Buat Target Label (is_risk = 1 jika pernah kedaluwarsa, diretur, atau kedaluwarsa_tersisa)
     exp_batches = set(tx[tx["jenis"] == "kedaluwarsa"]["batch_id"])
