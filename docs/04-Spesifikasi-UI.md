@@ -1,6 +1,6 @@
 # Spesifikasi Desain UI/UX & Antarmuka Frontend
 
-## Sistem Pemantauan Stok dan Kedaluwarsa — Apotek Asahan Farma
+## Sistem Pemantauan Stok dan Kedaluwarsa - Apotek Asahan Farma
 
 ---
 
@@ -278,7 +278,7 @@ Menyatukan riwayat perubahan stok opname, retur ke distributor PBF, pemusnahan o
 
 ---
 
-### 3.6 Halaman Dashboard Eksekutif (`dashboard`) — *Khusus Pemilik*
+### 3.6 Halaman Dashboard Eksekutif (`dashboard`) - *Khusus Pemilik*
 
 Halaman khusus untuk Pemilik (`admin`) guna memantau nilai aset apotek, mengawasi potensi kerugian, serta meluncurkan modul cepat (5 menu ikon animasi di mobile: `Faktur`, `Ekspor`, `Laporan`, `Kalender`, `Setelan`).
 
@@ -297,7 +297,7 @@ Halaman khusus untuk Pemilik (`admin`) guna memantau nilai aset apotek, mengawas
 
 ---
 
-### 3.7 Halaman Pengaturan Sistem (`pengaturan`) — *Pemilik & Karyawan (Terbatas)*
+### 3.7 Halaman Pengaturan Sistem (`pengaturan`) - *Pemilik & Karyawan (Terbatas)*
 
 Halaman konfigurasi parameter aplikasi. Pemilik (`admin`) memiliki akses penuh sekaligus menu **Hak Akses Karyawan** untuk menentukan 10 sub-menu apa saja yang boleh dibuka oleh akun `karyawan` (default: `preferensi`, `ai`, dan panduan SOP `bantuan` dalam mode hanya baca).
 
@@ -315,7 +315,7 @@ Halaman konfigurasi parameter aplikasi. Pemilik (`admin`) memiliki akses penuh s
 
 ---
 
-### 3.8 Halaman Kalender Tenggat (`/kalender`) — *Fitur Tambahan*
+### 3.8 Halaman Kalender Tenggat (`/kalender`) - *Fitur Tambahan*
 
 * **Tampilan Kalender Penuh (Month View):**
   - Tampilan grid kalender bulanan responsif.

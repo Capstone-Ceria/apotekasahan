@@ -1,6 +1,6 @@
 # Rencana dan Skenario Pengujian Sistem (Test Plan)
 
-## Sistem Pemantauan Stok dan Kedaluwarsa — Apotek Asahan Farma
+## Sistem Pemantauan Stok dan Kedaluwarsa - Apotek Asahan Farma
 
 ---
 

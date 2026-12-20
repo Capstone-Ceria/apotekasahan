@@ -459,7 +459,7 @@ export function LaporanAuditPage({
         headers,
         rows,
         baseName: `riwayat_keluar_simulasi_hal${outgoingMeta.page}_${dateStamp}`,
-        title: 'Riwayat Barang Keluar — Data Simulasi (Nov 2025 – Okt 2026)',
+        title: 'Riwayat Barang Keluar - Data Simulasi (Nov 2025 – Okt 2026)',
         subtitle: `Halaman ${outgoingMeta.page} dari ${outgoingMeta.total_pages} (${outgoingRows.length} dari ${outgoingMeta.total} transaksi)`,
       };
     }
@@ -606,7 +606,7 @@ export function LaporanAuditPage({
       <ExportButtonsBar
         title={
           isOutgoingTab
-            ? `Ekspor Riwayat Keluar — Halaman ${outgoingMeta.page} (${outgoingRows.length} Baris)`
+            ? `Ekspor Riwayat Keluar - Halaman ${outgoingMeta.page} (${outgoingRows.length} Baris)`
             : `Ekspor Laporan Audit (${filteredRecords.length} Catatan)`
         }
         subtitle="Pilih format dokumen (PDF, Word, Excel, XLSX, CSV, JSON, atau Cetak)."
@@ -699,7 +699,7 @@ export function LaporanAuditPage({
               <div className="flex items-center gap-2 min-w-0">
                 <History className="w-4 h-4 text-amber-700 shrink-0" />
                 <span className="leading-snug">
-                  <strong className="font-bold">Riwayat Barang Keluar (Baca-Saja)</strong> — Histori pengeluaran per batch untuk menelusuri sisa stok dan laju penjualan harian.
+                  <strong className="font-bold">Riwayat Barang Keluar (Baca-Saja)</strong> - Histori pengeluaran per batch untuk menelusuri sisa stok dan laju penjualan harian.
                 </span>
               </div>
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10.5px] font-extrabold shrink-0">

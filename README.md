@@ -1,4 +1,4 @@
-# SIMAAF — Sistem Pemantauan Stok dan Kedaluwarsa Apotek
+# SIMAAF - Sistem Pemantauan Stok dan Kedaluwarsa Apotek
 
 Capstone Project Asah 2026 (Dicoding x GoTo) · Tim **A26-CS114** · Mitra UMKM: **Apotek Asahan Farma**, Kisaran Timur, Sumatera Utara.
 
@@ -47,7 +47,7 @@ AI Service FastAPI ... VPS   Database PostgreSQL ......... Supabase
 Penjadwal di backend ── setiap 02:00 WIB ──► hitung ulang skor risiko semua batch aktif
 ```
 
-Frontend **tidak** memanggil AI service atau database secara langsung. Semua akses lewat backend Express — termasuk unggah foto faktur dan foto kartu stok (`POST /api/v1/faktur/ekstrak`, `mode` = `faktur` atau `kartu_stok`) yang diteruskan backend ke FastAPI `/ocr-faktur` dengan `X-Internal-Secret`. AI service tidak dibuka ke internet, hanya bisa diakses backend lewat jaringan internal Docker. Tidak ada token AI yang diketik pengguna di browser.
+Frontend **tidak** memanggil AI service atau database secara langsung. Semua akses lewat backend Express - termasuk unggah foto faktur dan foto kartu stok (`POST /api/v1/faktur/ekstrak`, `mode` = `faktur` atau `kartu_stok`) yang diteruskan backend ke FastAPI `/ocr-faktur` dengan `X-Internal-Secret`. AI service tidak dibuka ke internet, hanya bisa diakses backend lewat jaringan internal Docker. Tidak ada token AI yang diketik pengguna di browser.
 
 ## Struktur Repositori
 
@@ -188,7 +188,7 @@ cd ai-service && python -m unittest discover -s tests -v
 cd backend && node --test test/ocr.test.js
 ```
 
-Hasil verifikasi lokal: `test_faktur.png` (PNG maupun PDF) terbaca lengkap — supplier `PT KIMIA FARMA TRADING (PBF)`, no faktur `INV-2026-00981`, total `310000`, 2 item (Paracetamol 500mg & Amoxicillin 500mg) dengan batch, ED, qty, dan harga; uji E2E backend → FastAPI → Gemini mengembalikan HTTP 200 `sukses: true`.
+Hasil verifikasi lokal: `test_faktur.png` (PNG maupun PDF) terbaca lengkap - supplier `PT KIMIA FARMA TRADING (PBF)`, no faktur `INV-2026-00981`, total `310000`, 2 item (Paracetamol 500mg & Amoxicillin 500mg) dengan batch, ED, qty, dan harga; uji E2E backend → FastAPI → Gemini mengembalikan HTTP 200 `sukses: true`.
 
 ## Sumber Data, Library & API
 
@@ -196,7 +196,7 @@ Semua sumber yang dipakai proyek dan tautannya:
 
 | Kategori | Sumber | Penggunaan |
 | :--- | :--- | :--- |
-| Dataset | `ai-service/data-apotek-bersih.xlsx` — dataset sintetis buatan tim Data Science (lihat sheet `00_README` s.d. `03_kamus_data`), periode Nov 2025–Okt 2026 | Melatih model risiko, mengisi database, analitik dashboard |
+| Dataset | `ai-service/data-apotek-bersih.xlsx` - dataset sintetis buatan tim Data Science (lihat sheet `00_README` s.d. `03_kamus_data`), periode Nov 2025–Okt 2026 | Melatih model risiko, mengisi database, analitik dashboard |
 | Machine Learning | [scikit-learn](https://scikit-learn.org/stable/), [pandas](https://pandas.pydata.org/), [NumPy](https://numpy.org/), [joblib](https://joblib.readthedocs.io/), [matplotlib](https://matplotlib.org/), [openpyxl](https://openpyxl.readthedocs.io/) | Preprocessing, training/evaluasi model, grafik feature importance |
 | REST API | [FastAPI](https://fastapi.tiangolo.com/), [Uvicorn](https://www.uvicorn.org/), [Pydantic](https://docs.pydantic.dev/) | Serving model risiko & OCR (`/docs` Swagger) |
 | Generative AI | [Google Gen AI SDK (`google-genai`)](https://google.github.io/python-genai/) dan [Gemini API](https://ai.google.dev/gemini-api/docs) | Ekstraksi terstruktur foto/PDF faktur di `/ocr-faktur` |
@@ -209,7 +209,7 @@ Semua library di atas berlisensi open source (MIT/BSD/Apache 2.0); dataset sinte
 
 Data yang dipakai adalah **data simulasi** yang disusun dari pola operasional apotek mitra (nama distributor disamarkan). Rentang transaksi sampai **31 Oktober 2026**, sehingga `tanggal_acuan` di pengaturan diset ke tanggal itu. Proses pembersihan ada di `ai-service/data-apotek-bersih.xlsx` (sheet `00_README` s.d. `03_kamus_data`).
 
-Lihat [README Data Science — pemenuhan checklist](datascience-documentation/README.md#12-pemenuhan-checklist-data-science) untuk pertanyaan bisnis, proses wrangling, cara menggunakan dataset, alur integrasi, evaluasi model, dan keterbatasan yang masih perlu ditindaklanjuti.
+Lihat [README Data Science - pemenuhan checklist](datascience-documentation/README.md#12-pemenuhan-checklist-data-science) untuk pertanyaan bisnis, proses wrangling, cara menggunakan dataset, alur integrasi, evaluasi model, dan keterbatasan yang masih perlu ditindaklanjuti.
 
 ## Tim
 

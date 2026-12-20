@@ -145,7 +145,7 @@ export function Layout({
                 <div className="flex items-center gap-2 min-w-0">
                   <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
                   <span className="font-medium leading-snug">
-                    <strong className="font-bold">Mode Baca-Saja (Offline)</strong> — Menampilkan data cache terakhir
+                    <strong className="font-bold">Mode Baca-Saja (Offline)</strong> - Menampilkan data cache terakhir
                     {formattedSyncTime ? ` (sinkron ${formattedSyncTime})` : ''}. Simpan, retur, &amp; opname memerlukan koneksi online.
                   </span>
                 </div>

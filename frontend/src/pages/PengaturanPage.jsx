@@ -1352,7 +1352,7 @@ export function PengaturanPage({ onSettingsUpdated, currentLogoUrl, onLogoChange
                     type={showApiKey ? 'text' : 'password'}
                     value={aiConfig.apiKey}
                     onChange={(e) => setAiConfig({ ...aiConfig, apiKey: e.target.value })}
-                    placeholder="Opsional — kosongkan untuk impor CSV/Excel lokal..."
+                    placeholder="Opsional - kosongkan untuk impor CSV/Excel lokal..."
                     className="w-full text-xs h-11 pl-9 pr-11 rounded-xl border border-slate-200 font-mono"
                   />
                   <button

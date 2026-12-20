@@ -134,3 +134,7 @@ scratch/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Draf presentasi dan berkas pribadi (jangan ikut ke repo)
+*.pptx
+*.pptx.pdf

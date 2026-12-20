@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
       includeAssets: ['icons/*.png', 'icons/*.svg'],
       manifest: {
         id: '/',
-        name: 'SIMAAF — Apotek Asahan Farma',
+        name: 'SIMAAF - Apotek Asahan Farma',
         short_name: 'SIMAAF',
         description:
           'Sistem pemantauan stok obat per batch, tenggat retur PBF, dan stok opname Apotek Asahan Farma.',

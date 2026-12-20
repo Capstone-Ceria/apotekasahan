@@ -46,7 +46,7 @@ export async function exportToPdf({
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
   doc.setTextColor(6, 78, 59);
-  doc.text('SIMAAF — APOTEK ASAHAN FARMA', 14, 14);
+  doc.text('SIMAAF - APOTEK ASAHAN FARMA', 14, 14);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
@@ -227,7 +227,7 @@ export async function exportToWordDocx({
           new Paragraph({
             children: [
               new TextRun({
-                text: 'SIMAAF — APOTEK ASAHAN FARMA',
+                text: 'SIMAAF - APOTEK ASAHAN FARMA',
                 bold: true,
                 color: '064E3B',
                 size: 24,
@@ -340,7 +340,7 @@ export function printTableDocument({
 </style>
 </head>
 <body>
-  <div class="brand">SIMAAF — APOTEK ASAHAN FARMA</div>
+  <div class="brand">SIMAAF - APOTEK ASAHAN FARMA</div>
   <h1>${escapeHtml(title)}</h1>
   <div class="meta">${escapeHtml(subtitle)} • Dicetak ${escapeHtml(formatPrintTimestamp())} • ${rows.length} baris</div>
   <table>

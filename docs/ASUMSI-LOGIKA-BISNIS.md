@@ -1,4 +1,4 @@
-# Asumsi & Pertanyaan Terbuka — Logika Bisnis Backend (Dio)
+# Asumsi & Pertanyaan Terbuka - Logika Bisnis Backend (Dio)
 
 Disusun 27 November 2026. Kode logika bisnis sudah dibuat di `backend/src/bisnis/` **tanpa menunggu** kesepakatan final, dengan acuan `docs/02-Desain-Database.md` v1.0, `docs/03-API-Contract.md` v1.1, `docs/05-Rencana-Pengujian.md`, dan `docs/TRIAGE_12_KOMENTAR.md`.
 
@@ -15,15 +15,15 @@ Status: ⏳ = menunggu jawaban, ✅ = sudah jelas dari dokumen tim (tinggal diko
 | A-20 ⏳ | **Klien HTTP ke FastAPI** sudah saya tulis (`adapters/prediksi/index.js`: timeout 5 dtk, header `X-Internal-Secret`, catat ke `riwayat_inferensi`, fallback "Skor belum tersedia"). Usul: Charlene cukup memakai ini, atau menggantinya dengan klien sendiri yang punya method `prediksi(fitur)`. | Hanya adapter. Service tidak berubah. |
 | A-21 ⏳ | **Titik sambung simpan batch**: endpoint `POST /faktur/simpan-batch` milik Charlene memanggil `bisnis.batchMasuk.siapkan(...)` sebelum INSERT (validasi + hitung `nilai_total`, `batas_retur`, `status_retur`), lalu `bisnis.batchMasuk.setelahTersimpan(ids)` setelah COMMIT (hitung skor). | Cara panggil saja. |
 | A-24 ⏳ | **Middleware auth**: router saya menerima `auth: { wajibLogin, wajibAdmin }` dari Charlene. Default-nya hanya mengecek `req.user.role` (diasumsikan diisi middleware JWT). | Satu baris saat mount router. |
-| — ⏳ | **Struktur folder**: semua kode saya ada di `backend/src/bisnis/` (domain, services, repositories, adapters, http, config). Kerangka `backend/` lain (app.js, auth, db, migration) belum ada dan tetap bagian Charlene. `backend/package.json` saya buat minimal; silakan digabung/ditimpa. | Pindah folder saja; import antarfile di dalam `bisnis/` relatif. |
-| — ⏳ | **Akses DB**: semua SQL ada di `repositories/postgres.js` (raw `pg`, sesuai DDL v1.0, **belum diuji ke Neon**). Kalau Charlene pakai ORM lain, buat implementasi baru dengan method di `repositories/KONTRAK.md`. | Hanya folder `repositories/`. |
-| — ✅ | **Format respons** mengikuti kontrak API §1.2: `{ sukses, pesan, data, meta }` dan error `{ sukses:false, pesan, error_kode, detail }`. | — |
+| - ⏳ | **Struktur folder**: semua kode saya ada di `backend/src/bisnis/` (domain, services, repositories, adapters, http, config). Kerangka `backend/` lain (app.js, auth, db, migration) belum ada dan tetap bagian Charlene. `backend/package.json` saya buat minimal; silakan digabung/ditimpa. | Pindah folder saja; import antarfile di dalam `bisnis/` relatif. |
+| - ⏳ | **Akses DB**: semua SQL ada di `repositories/postgres.js` (raw `pg`, sesuai DDL v1.0, **belum diuji ke Neon**). Kalau Charlene pakai ORM lain, buat implementasi baru dengan method di `repositories/KONTRAK.md`. | Hanya folder `repositories/`. |
+| - ✅ | **Format respons** mengikuti kontrak API §1.2: `{ sukses, pesan, data, meta }` dan error `{ sukses:false, pesan, error_kode, detail }`. | - |
 | A-15 ⏳ | **Nilai `status_retur`**: saya pakai `bisa_diretur`, `lewat_batas`, `tidak_bisa_diretur` (aturan 0), `sudah_diretur`, `dibuang` (sesuai frontend & triage). Dokumen DB menyebut `belum_diretur` dan tidak punya `tidak_bisa_diretur`/`dibuang`. Kolomnya VARCHAR tanpa CHECK, jadi tetap jalan. Mohon dikunci di migration. | Konstanta `STATUS_RETUR` di `domain/retur.js`. |
-| — ⏳ | **`status_risiko` saat skor belum ada** saya isi `'belum_tersedia'` (kontrak API), bukan NULL (dokumen DB). `keterangan` = "Skor belum tersedia". | `domain/risiko.js`. |
-| — ⏳ | **`status_retur` disimpan di DB sebagai cache**, tapi semua menu menghitung ulang dari `batas_retur` + tanggal acuan saat dibaca. Saat tanggal acuan / aturan retur berubah, kolom di DB ikut disegarkan. | — |
-| — ⏳ | **Endpoint yang saya isi**: `GET/PUT /pengaturan`, `GET /pengaturan/aturan-retur`, `PUT /pengaturan/aturan-retur/:id`, `GET /pengingat`, `GET /pengingat/notifikasi`, `POST /penyesuaian-stok`, `GET /batches/:id/penyesuaian`, `GET /batches`, `GET /batches/:id`, `GET /dashboard/analitik`, plus usulan `POST /risiko/hitung-ulang`. `GET /batches` bisa bentrok dengan modul batch Charlene; mohon diputuskan siapa yang memegang. | Hapus route yang tidak dipakai di `http/router.js`. |
-| — ⏳ | **Belum dibuat (butuh perubahan skema dulu)**: catat retur (`POST /retur`), catat dibuang, prioritas jual (triage #7–#9), opname massal (`/penyesuaian-stok/massal`). Perlu tabel log retur/pembuangan dan kolom `prioritas_jual`. Sesuai plan, perubahan skema diumumkan dulu. | — |
-| — ⏳ | **Env baru** (untuk `.env.example`, tanpa nilai rahasia): `PREDIKSI_MODE` (`http`/`stub`/`mati`), `PREDIKSI_URL`, `PREDIKSI_SECRET`, `PREDIKSI_TIMEOUT_MS`. | — |
+| - ⏳ | **`status_risiko` saat skor belum ada** saya isi `'belum_tersedia'` (kontrak API), bukan NULL (dokumen DB). `keterangan` = "Skor belum tersedia". | `domain/risiko.js`. |
+| - ⏳ | **`status_retur` disimpan di DB sebagai cache**, tapi semua menu menghitung ulang dari `batas_retur` + tanggal acuan saat dibaca. Saat tanggal acuan / aturan retur berubah, kolom di DB ikut disegarkan. | - |
+| - ⏳ | **Endpoint yang saya isi**: `GET/PUT /pengaturan`, `GET /pengaturan/aturan-retur`, `PUT /pengaturan/aturan-retur/:id`, `GET /pengingat`, `GET /pengingat/notifikasi`, `POST /penyesuaian-stok`, `GET /batches/:id/penyesuaian`, `GET /batches`, `GET /batches/:id`, `GET /dashboard/analitik`, plus usulan `POST /risiko/hitung-ulang`. `GET /batches` bisa bentrok dengan modul batch Charlene; mohon diputuskan siapa yang memegang. | Hapus route yang tidak dipakai di `http/router.js`. |
+| - ⏳ | **Belum dibuat (butuh perubahan skema dulu)**: catat retur (`POST /retur`), catat dibuang, prioritas jual (triage #7–#9), opname massal (`/penyesuaian-stok/massal`). Perlu tabel log retur/pembuangan dan kolom `prioritas_jual`. Sesuai plan, perubahan skema diumumkan dulu. | - |
+| - ⏳ | **Env baru** (untuk `.env.example`, tanpa nilai rahasia): `PREDIKSI_MODE` (`http`/`stub`/`mati`), `PREDIKSI_URL`, `PREDIKSI_SECRET`, `PREDIKSI_TIMEOUT_MS`. | - |
 | A-25 ⏳ | **Fungsi daftar tenggat per tanggal (`domain/tenggat.js` & `bisnis.laporan.daftarTenggat`)**: sudah dibuat untuk rentang bulan `YYYY-MM` inklusif (`{ bulan_awal, bulan_akhir }` atau shorthand `{ bulan }`), memakai ulang `domain/retur.js` (`hitungKolomRetur` & `batchAktif`) tanpa duplikasi rumus, dan **belum dipasang di `http/router.js`** serta tidak menambah tabel baru. | Pasang endpoint di router bila kontrak API kalender sudah disepakati. |
 
 ## B. Untuk PIC / Bu Anni (lewat penghubung UMKM)
@@ -49,10 +49,10 @@ Status: ⏳ = menunggu jawaban, ✅ = sudah jelas dari dokumen tim (tinggal diko
 | A-06 ⏳ | Label risiko: **tinggi ≥ 0,70, sedang ≥ 0,40, rendah < 0,40** (disamakan dengan KRITIS/WASPADA/AMAN di FastAPI, 6 Des). | Ambang hasil kalibrasi model? |
 | A-07 ⏳ | Kalau FastAPI mengembalikan `kategori_risiko`, label itu yang dipakai; kalau tidak ada, pakai ambang A-06. | Mana yang jadi sumber kebenaran? |
 | A-10 ⏳ | URL `POST {PREDIKSI_URL}/predict-risk`, header `X-Internal-Secret`, timeout 5 detik, satu batch per request. | Timeout wajar di Render free tier (cold start bisa > 30 dtk)? |
-| A-08 ⏳ | Kalau prediksi gagal setelah stok berubah, skor lama **dikosongkan** jadi "belum tersedia" (bukan dipertahankan). | — |
-| A-23 ⏳ | Batch yang stoknya jadi 0 tidak dikirim ke model. | — |
+| A-08 ⏳ | Kalau prediksi gagal setelah stok berubah, skor lama **dikosongkan** jadi "belum tersedia" (bukan dipertahankan). | - |
+| A-23 ⏳ | Batch yang stoknya jadi 0 tidak dikirim ke model. | - |
 | A-13 ⏳ | **Batch berisiko** di dashboard = `status_risiko = tinggi` **atau** sudah lewat batas retur. Nilai berisiko = Σ(jumlah_saat_ini × harga_beli_satuan) batch tersebut. | Umar: apakah sama dengan definisi di analisis? |
-| — ✅ | **Nilai persediaan** = jumlah_saat_ini × harga_beli_satuan, dihitung dalam satuan sen supaya tabel & dashboard sama persis (TC-DSH-001). | Umar: cocokkan dengan hitungan manual. |
+| - ✅ | **Nilai persediaan** = jumlah_saat_ini × harga_beli_satuan, dihitung dalam satuan sen supaya tabel & dashboard sama persis (TC-DSH-001). | Umar: cocokkan dengan hitungan manual. |
 
 ## D. Untuk Nugroho (bentuk respons)
 
@@ -72,8 +72,8 @@ Status: ⏳ = menunggu jawaban, ✅ = sudah jelas dari dokumen tim (tinggal diko
 | --- | --- | --- |
 | A-27 ⏳ | `GET /kalender/milestones?bulan=11&tahun=2026` mengikuti skema `MilestonesResponse` di openapi (`type` retur/exp, `color`). Warna: retur `rose` (dari contoh openapi), ED `amber` (**tebakan**). Jalur ekspor: `/kalender/export.ics` (openapi) dan `/kalender/ekspor-ics` (docs/03 §10.2) keduanya dilayani; bulan boleh `11`+`tahun` atau `2026-11`. | Nugroho: warna ED dan jalur mana yang dipakai frontend. |
 | A-28 ⏳ | **Hari libur nasional 2026 diketik dari ingatan**, belum dicocokkan dengan SKB 3 Menteri. Tahun lain kosong (`meta.data_tersedia=false`). `GET /kalender/hari-libur?tahun=`. | Cek ulang daftar sebelum demo; siapa yang memegang data libur tahun depan. |
-| — ⏳ | Tenggat kalender memakai `domain/tenggat.js` (milik tim, A-25 di sana): batch non-aktif tidak ditampilkan, tanggal acuan dipakai seragam. | — |
-| — ✅ | Catatan harian kalender (`merah`/`pbf`/`opname`) kini memakai tabel `catatan_kalender` (`backend/db/migrations-supabase/004_catatan_kalender.sql`) dan endpoint `GET/POST/PATCH/DELETE /api/v1/kalender/catatan` (seluruh pengguna login untuk kolaborasi lintas shift). | Sudah disinkronkan di backend & frontend. |
+| - ⏳ | Tenggat kalender memakai `domain/tenggat.js` (milik tim, A-25 di sana): batch non-aktif tidak ditampilkan, tanggal acuan dipakai seragam. | - |
+| - ✅ | Catatan harian kalender (`merah`/`pbf`/`opname`) kini memakai tabel `catatan_kalender` (`backend/db/migrations-supabase/004_catatan_kalender.sql`) dan endpoint `GET/POST/PATCH/DELETE /api/v1/kalender/catatan` (seluruh pengguna login untuk kolaborasi lintas shift). | Sudah disinkronkan di backend & frontend. |
 
 
 ## F. Retur, dibuang, prioritas jual, opname massal (7 Des)

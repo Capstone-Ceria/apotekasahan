@@ -1,5 +1,5 @@
 ````markdown
-# Dokumentasi Data Science — Apotek Asahan Farma
+# Dokumentasi Data Science - Apotek Asahan Farma
 
 Dokumentasi pengolahan data apotek dan handoff teknis database Supabase untuk proyek `asah-dicoding-capstone`. README ini mengadaptasi dokumen `HANDOFF_TEKNIS_FULLSTACK_SUPABASE.docx`, disertai penjelasan notebook dan dataset yang tersedia dalam folder ini.
 
@@ -96,7 +96,7 @@ python -m pip install -r requirements-streamlit.txt
 python -m streamlit run streamlit_app.py
 ```
 
-Dashboard memprioritaskan workbook hasil notebook; jika belum tersedia, ia memberi peringatan dan memakai workbook referensi `ai-service/data-apotek-bersih.xlsx`. Sidebar memungkinkan pemilihan bulan laporan dan tanggal acuan stok. Tampilan hanya berisi empat kartu KPI dan pie, line, serta bar chart seperti Dashboard Analitik aplikasi web—tidak menampilkan analisis distribusi, probabilitas, tabel data, atau jawaban bisnis per pertanyaan.
+Dashboard memprioritaskan workbook hasil notebook; jika belum tersedia, ia memberi peringatan dan memakai workbook referensi `ai-service/data-apotek-bersih.xlsx`. Sidebar memungkinkan pemilihan bulan laporan dan tanggal acuan stok. Tampilan hanya berisi empat kartu KPI dan pie, line, serta bar chart seperti Dashboard Analitik aplikasi web, tidak menampilkan analisis distribusi, probabilitas, tabel data, atau jawaban bisnis per pertanyaan.
 
 Nilai penjualan dan stok memakai harga beli batch, bukan harga jual. Screenshot UI disimpan sebagai PNG berukuran **1920 × 1080 piksel**:
 

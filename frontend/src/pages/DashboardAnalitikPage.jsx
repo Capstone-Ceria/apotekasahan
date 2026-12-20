@@ -90,7 +90,7 @@ export function DashboardAnalitikPage({
 
   const periode = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' })
     .format(new Date(`${bulan}-01T00:00:00`));
-  const rupiahAtauKosong = (nilai) => nilai === null || nilai === undefined ? '—' : formatRupiah(nilai);
+  const rupiahAtauKosong = (nilai) => nilai === null || nilai === undefined ? '-' : formatRupiah(nilai);
   const metrics = [
     {
       label: 'Nilai Persediaan Aktif',
@@ -298,7 +298,7 @@ export function DashboardAnalitikPage({
                 </span>
               </div>
               <p className="whitespace-nowrap text-sm font-black tracking-tight text-slate-950 tabular-nums xl:text-lg">
-                {error ? '—' : value}
+                {error ? '-' : value}
               </p>
               <p className="text-[11px] font-medium text-slate-500">{description}</p>
             </article>

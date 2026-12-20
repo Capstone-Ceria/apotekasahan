@@ -173,7 +173,7 @@ export function LoginPage({ onSuccess, logoUrl }) {
                 Kendali Cerdas Stok Obat &amp; Retur Distributor.
               </h1>
               <p className="text-sm text-slate-600 font-medium max-w-xl leading-relaxed">
-                Coba langsung simulasi interaktif di bawah ini—mulai dari pengajuan retur PBF, pembacaan faktur AI, hingga stok opname cepat.
+                Coba langsung simulasi interaktif di bawah ini, mulai dari pengajuan retur PBF, pembacaan faktur AI, hingga stok opname cepat.
               </p>
             </div>
 

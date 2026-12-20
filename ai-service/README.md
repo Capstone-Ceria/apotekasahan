@@ -1,4 +1,4 @@
-# AI Service — Apotek Asahan Farma
+# AI Service - Apotek Asahan Farma
 
 Layanan kecerdasan buatan (*microservice*) berbasis **FastAPI** untuk mendukung manajemen inventori Apotek Asahan Farma melalui dua fitur utama:
 

@@ -938,7 +938,7 @@ export function InventoriBatchPage({
             <div className="flex items-center gap-2 text-emerald-950 font-semibold">
               <Search className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <span>
-                Menembus <strong>{folderSummaries.length} folder</strong> — ditemukan{' '}
+                Menembus <strong>{folderSummaries.length} folder</strong> - ditemukan{' '}
                 <strong>{allProducts.length} produk</strong> ({filteredBatches.length} batch)
               </span>
             </div>

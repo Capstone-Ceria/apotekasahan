@@ -1,6 +1,6 @@
 # Dokumentasi Kontrak API (API Contract)
 
-## Sistem Pemantauan Stok dan Kedaluwarsa — Apotek Asahan Farma
+## Sistem Pemantauan Stok dan Kedaluwarsa - Apotek Asahan Farma
 
 ---
 
@@ -722,7 +722,7 @@ Bagian ini adalah acuan komunikasi internal antara **Backend Express.js** dan **
 
 ### 9.1 Endpoint Prediksi Risiko Batch (Satuan & Massal)
 * **Method & URL (Satuan):** `POST http://fastapi-ai-service/predict-risk`
-* **Method & URL (Massal — dipakai job malam 02:00 WIB):** `POST http://fastapi-ai-service/predict-risk/batch` (menerima `{ "items": [ { "batch_id"?, ...fitur } ] }`, membalas `{ "model_used", "total", "results": [...] }`; backend otomatis jatuh kembali ke `/predict-risk` satuan bila endpoint `/batch` belum tersedia)
+* **Method & URL (Massal - dipakai job malam 02:00 WIB):** `POST http://fastapi-ai-service/predict-risk/batch` (menerima `{ "items": [ { "batch_id"?, ...fitur } ] }`, membalas `{ "model_used", "total", "results": [...] }`; backend otomatis jatuh kembali ke `/predict-risk` satuan bila endpoint `/batch` belum tersedia)
 * **Headers:** `X-Internal-Secret: <shared_token>` (diverifikasi bila `INTERNAL_SECRET` diset pada AI service)
 
 **Request Body (Batch Features):**
@@ -772,7 +772,7 @@ Bagian ini merangkum titik data tambahan yang saat ini dipakai modul frontend (`
 - `POST /api/v1/faktur/ekstrak` (alias `/faktur/ekstraksi`): foto/PDF diproses server-side melalui AI service (Gemini) dengan `x-internal-secret`; Excel/CSV/Word/TXT/JSON diparse lokal di frontend. Tidak ada token AI yang diketik dari browser.
 - `POST /api/v1/obat` (`wajibLogin`): Menambahkan master obat baru (`nama_obat`, `distributor_id` opsional, `kategori`, `satuan`, `harga_beli_ref`, `perlu_resep`, `stok_minimum`).
 - `POST /api/v1/batches` (`POST /api/v1/faktur/simpan-batch`): Menerima item dengan `obat_id` maupun item baru yang hanya membawa `nama_obat` (+ opsional `satuan`/`kategori`); backend mencocokkan nama obat (case-insensitive) atau otomatis membuat baris master obat baru dalam transaksi yang sama.
-- `POST /api/v1/penyesuaian-stok/massal`: Menerima daftar penyesuaian stok fisik hasil impor dokumen — memperbarui batch yang sudah ada berdasarkan `batch_id`/`nomor_batch`, atau otomatis membuat obat & batch awal baru jika baris membawa `nama_obat` dan `tanggal_kedaluwarsa` valid (`jumlah_diperbarui`, `jumlah_dibuat`).
+- `POST /api/v1/penyesuaian-stok/massal`: Menerima daftar penyesuaian stok fisik hasil impor dokumen - memperbarui batch yang sudah ada berdasarkan `batch_id`/`nomor_batch`, atau otomatis membuat obat & batch awal baru jika baris membawa `nama_obat` dan `tanggal_kedaluwarsa` valid (`jumlah_diperbarui`, `jumlah_dibuat`).
 
 ### 10.2 Notifikasi Header & Kalender Operasional
 - `GET /api/v1/pengingat/notifikasi` (atau derivasi dari `/pengingat`): Menyediakan daftar peringatan ringkas untuk dropdown lonceng di header (`id`, `title`, `nama_obat`, `nomor_batch`, `detail`, `tone`, `targetPage`).
