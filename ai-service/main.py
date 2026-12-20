@@ -3,23 +3,41 @@ import os
 from typing import List, Optional
 import joblib
 import pandas as pd
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from ocr_service import (
+    KonfigurasiOCRException,
+    KuotaOCRException,
+    LayananOCRException,
+    OCRException,
+    TimeoutOCRException,
+    extract_faktur_from_image,
+    gemini_configured,
+)
 
 MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "model_risk.joblib")
 INTERNAL_SECRET = (os.getenv("INTERNAL_SECRET") or "").strip()
+MAX_OCR_BYTES = int(os.getenv("MAX_OCR_BYTES", str(12 * 1024 * 1024)))
+CORS_ORIGINS = [o.strip() for o in (os.getenv("CORS_ORIGINS") or "*").split(",") if o.strip()] or ["*"]
+MIME_DARI_EKSTENSI = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".pdf": "application/pdf",
+}
 
 app = FastAPI(
     title="Apotek Asahan Farma - AI Risk Service",
-    description="API Prediksi Risiko Kedaluwarsa Batch Obat",
-    version="1.1.0",
+    description="API Prediksi Risiko Kedaluwarsa Batch Obat & OCR Faktur",
+    version="1.2.0",
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -126,6 +144,7 @@ def health_check():
         "service": "Apotek Asahan Farma AI Risk Service",
         "model_loaded": model_name,
         "supports_batch": True,
+        "ocr_configured": gemini_configured(),
     }
 
 
@@ -171,3 +190,61 @@ def predict_risk_batch(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Gagal memproses prediksi massal: {str(e)}")
+
+
+@app.post("/ocr-faktur")
+async def scan_faktur(
+    file: UploadFile = File(...),
+    x_internal_secret: Optional[str] = Header(default=None),
+):
+    _verifikasi_secret(x_internal_secret)
+
+    mime = (file.content_type or "").lower().strip()
+    if mime in ("", "application/octet-stream"):
+        ekstensi = os.path.splitext(file.filename or "")[1].lower()
+        mime = MIME_DARI_EKSTENSI.get(ekstensi, mime)
+    if mime not in ("image/jpeg", "image/png", "image/webp", "application/pdf"):
+        raise HTTPException(
+            status_code=400,
+            detail="Format file tidak didukung. Gunakan JPG, PNG, WEBP, atau PDF.",
+        )
+
+    ukuran = getattr(file, "size", None)
+    if ukuran is not None and ukuran > MAX_OCR_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Ukuran berkas terlalu besar (maksimal {MAX_OCR_BYTES // (1024 * 1024)} MB).",
+        )
+
+    try:
+        file_bytes = await file.read()
+        if not file_bytes:
+            raise HTTPException(status_code=400, detail="Berkas faktur kosong.")
+        if len(file_bytes) > MAX_OCR_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Ukuran berkas terlalu besar (maksimal {MAX_OCR_BYTES // (1024 * 1024)} MB).",
+            )
+        hasil = extract_faktur_from_image(file_bytes, mime_type=mime)
+        return {
+            "status": "success",
+            "filename": file.filename,
+            "data": hasil,
+        }
+    except HTTPException:
+        raise
+    except KonfigurasiOCRException as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except KuotaOCRException as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except TimeoutOCRException as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except LayananOCRException as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except OCRException as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=500,
+            detail="Gagal memproses OCR faktur karena kesalahan internal layanan AI.",
+        ) from exc

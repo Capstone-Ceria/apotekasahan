@@ -46,6 +46,9 @@ const app = buatApp({
   asalCors: bacaAsalCors(env.CORS_ORIGIN),
   izinkanHeaderPeran: bacaIzinHeaderPeran(env),
   cacheOpsi: { aktif: cacheAktif, ...(cacheTtlMs ? { ttlMs: cacheTtlMs } : {}) },
+  ocrBaseUrl: env.AI_SERVICE_URL || env.PREDIKSI_URL || '',
+  ocrSecret: env.PREDIKSI_SECRET || '',
+  ocrTimeoutMs: Number(env.OCR_TIMEOUT_MS) || 60000,
 });
 
 const penjadwal = buatPenjadwalRisiko({

@@ -69,34 +69,35 @@ const KOLOM_SELECT_BATCH_INTI = `
   d.telepon AS telepon_distributor,
   d.aturan_retur_bulan`;
 
-const CTE_PENJUALAN_OBAT = `
-  WITH rentang_trx AS (
-    SELECT GREATEST(COALESCE((MAX(tanggal) - MIN(tanggal)) + 1, 365), 1)::numeric AS jumlah_hari
-      FROM transaksi_keluar
-     WHERE jenis IN ('umum', 'resep')
-  ),
-  penjualan_obat AS (
-    SELECT b2.obat_id,
-           ROUND(COALESCE(SUM(t.jumlah), 0)::numeric / (SELECT jumlah_hari FROM rentang_trx), 4) AS rata_rata_penjualan_harian
-      FROM transaksi_keluar t
-      JOIN batch_stok b2 ON b2.batch_id = t.batch_id
-     WHERE t.jenis IN ('umum', 'resep')
-     GROUP BY b2.obat_id
-  ),
-  masuk_obat AS (
+// Rata-rata penjualan harian per batch: hanya penjualan normal (umum/resep)
+// SEBELUM tgl_masuk batch, dibagi rentang tanggal penjualan pertama s.d. H-1
+// tgl_masuk. Batch tanpa riwayat sebelum masuk = 0.0 (obat baru).
+const CTE_MASUK_OBAT = `
+  WITH masuk_obat AS (
     SELECT obat_id, MIN(tgl_masuk) AS obat_masuk_pertama
       FROM batch_stok
      GROUP BY obat_id
   )`;
 
-const SELECT_BATCH_DAFTAR = `${CTE_PENJUALAN_OBAT}
+const SELECT_BATCH_DAFTAR = `${CTE_MASUK_OBAT}
   SELECT ${KOLOM_SELECT_BATCH_INTI},
          COALESCE(pj.rata_rata_penjualan_harian, 0) AS rata_rata_penjualan_harian,
          mo.obat_masuk_pertama
     FROM batch_stok b
     LEFT JOIN obat o ON o.obat_id = b.obat_id
     JOIN distributor d ON d.dist_id = COALESCE(b.dist_id, o.dist_id)
-    LEFT JOIN penjualan_obat pj ON pj.obat_id = b.obat_id
+    LEFT JOIN LATERAL (
+      SELECT ROUND(
+               COALESCE(SUM(t.jumlah), 0)::numeric
+               / GREATEST((b.tgl_masuk - MIN(t.tanggal))::numeric, 1),
+               4
+             ) AS rata_rata_penjualan_harian
+        FROM transaksi_keluar t
+        JOIN batch_stok b2 ON b2.batch_id = t.batch_id
+       WHERE b2.obat_id = b.obat_id
+         AND t.jenis IN ('umum', 'resep')
+         AND t.tanggal < b.tgl_masuk
+    ) pj ON TRUE
     LEFT JOIN masuk_obat mo ON mo.obat_id = b.obat_id`;
 
 // Query ambilBatch tunggal tanpa GROUP BY pada JOIN agar aman untuk FOR UPDATE OF b
@@ -105,13 +106,14 @@ const SELECT_BATCH_TUNGGAL = `
          COALESCE((
            SELECT ROUND(
              COALESCE(SUM(t.jumlah), 0)::numeric
-             / GREATEST(COALESCE((SELECT (MAX(tanggal) - MIN(tanggal)) + 1 FROM transaksi_keluar WHERE jenis IN ('umum', 'resep')), 365), 1)::numeric,
+             / GREATEST((b.tgl_masuk - MIN(t.tanggal))::numeric, 1),
              4
            )
              FROM transaksi_keluar t
              JOIN batch_stok b2 ON b2.batch_id = t.batch_id
             WHERE b2.obat_id = b.obat_id
               AND t.jenis IN ('umum', 'resep')
+              AND t.tanggal < b.tgl_masuk
          ), 0) AS rata_rata_penjualan_harian,
          (SELECT MIN(b3.tgl_masuk) FROM batch_stok b3 WHERE b3.obat_id = b.obat_id) AS obat_masuk_pertama
     FROM batch_stok b
