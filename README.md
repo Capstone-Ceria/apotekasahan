@@ -88,6 +88,7 @@ npm test                    # menjalankan seluruh tes
 cd ai-service
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+cp .env.example .env         # isi GEMINI_API_KEY untuk OCR faktur (opsional untuk prediksi risiko)
 python train_model.py        # latih ulang & tulis model_risk.joblib + feature_importance.png
 python evaluasi_model.py     # tulis ulang EVALUASI_MODEL.md dari pipeline yang sama
 uvicorn main:app --port 8002
