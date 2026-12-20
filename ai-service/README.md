@@ -159,6 +159,10 @@ python evaluasi_ocr.py --dir ocr_eval --offline
 ```
 Tes memakai `tests/test_ocr.py` dan `tests/test_evaluasi_ocr.py` (total 18 tes): memvalidasi parsing skema, pemetaan error Gemini (kuota/API key/timeout/skema), validasi MIME, fallback ekstensi, batas ukuran, `X-Internal-Secret`, kode HTTP `400/413/429/502/503/504`, serta logika pencocokan field/ground truth. `ocr_eval/ground_truth.json` dapat ditambah foto faktur lain beserta label manualnya untuk mengukur akurasi field dan item recall/precision/F1 (hasil terbaru 1 gambar: header 4/4, item P/R/F1 = 1,0).
 
+--- 
+
+Deploy: berjalan sebagai container di VPS bersama backend lewat `deploy/docker-compose.yml`. Container ini tidak dibuka ke internet; backend memanggilnya di `http://ai:8000` dengan header `X-Internal-Secret` (env `PREDIKSI_SECRET`).
+
 ---
 
 ## 7. Dashboard Analitik Streamlit (Data Science)

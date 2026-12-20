@@ -28,10 +28,10 @@
 4. **Pengujian Kompatibilitas Perangkat:** Memastikan antarmuka berjalan lancar di browser desktop (laptop) dan browser mobile (layar smartphone karyawan apotek).
 
 ### 1.2 Lingkungan Pengujian (Test Environment)
-- **Frontend URL:** Vercel Staging Environment
-- **Backend API:** Render Web Service (Node.js Express)
-- **AI Service:** Render Web Service (Python FastAPI)
-- **Database:** PostgreSQL Neon Cloud Database
+- **Frontend URL:** Vercel (https://demosimaaf.web.id)
+- **Backend API:** VPS, Docker Compose + Caddy HTTPS (https://simaaf.43-173-39-25.sslip.io/api/v1)
+- **AI Service:** VPS, container FastAPI di jaringan internal Docker (hanya diakses backend)
+- **Database:** PostgreSQL Supabase
 - **Perangkat Uji:**
   - Laptop: Google Chrome v120 (Resolusi 1920x1080 & 1366x768)
   - Ponsel: Android Chrome & iOS Safari (Resolusi 390x844 & 412x915)
