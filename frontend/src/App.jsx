@@ -146,17 +146,9 @@ function MainApp() {
       setShowExitConfirm(true);
     };
 
-    const onBeforeUnload = (event) => {
-      if (allowExitRef.current) return;
-      event.preventDefault();
-      event.returnValue = '';
-    };
-
     window.addEventListener('popstate', onPopState);
-    window.addEventListener('beforeunload', onBeforeUnload);
     return () => {
       window.removeEventListener('popstate', onPopState);
-      window.removeEventListener('beforeunload', onBeforeUnload);
     };
   }, [Boolean(user)]);
 

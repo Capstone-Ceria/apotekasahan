@@ -10,9 +10,13 @@ function bulanLokalSekarang() {
   return `${sekarang.getFullYear()}-${String(sekarang.getMonth() + 1).padStart(2, '0')}`;
 }
 
+function isBulanValid(nilai) {
+  return typeof nilai === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(nilai);
+}
+
 function bulanDariTanggalAcuan(tanggalAcuan) {
   const kandidat = typeof tanggalAcuan === 'string' ? tanggalAcuan.slice(0, 7) : '';
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(kandidat) ? kandidat : bulanLokalSekarang();
+  return isBulanValid(kandidat) ? kandidat : bulanLokalSekarang();
 }
 
 function filterLaporanUntukBulan(bulan, kategori) {
@@ -162,8 +166,11 @@ export function DashboardAnalitikPage({
 
   useCacheRefresh(() => muatAnalitik('senyap'), ['/dashboard/analitik']);
 
-  const periode = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' })
-    .format(new Date(`${bulan}-01T00:00:00`));
+  const bulanAktif = isBulanValid(bulan) ? bulan : bulanDariTanggalAcuan(tanggalAcuan);
+  const tanggalPeriode = new Date(`${bulanAktif}-01T00:00:00`);
+  const periode = Number.isNaN(tanggalPeriode.getTime())
+    ? bulanAktif
+    : new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(tanggalPeriode);
   const rupiahAtauKosong = (nilai) => nilai === null || nilai === undefined ? '-' : formatRupiah(nilai);
   const metrics = [
     {
@@ -261,11 +268,12 @@ export function DashboardAnalitikPage({
   const skalaMaksPenjualan = langkahTick * 4;
   const titikPenjualan = penjualan12Bulan.map((item, index) => {
     const tanggal = new Date(`${item.bulan}-01T00:00:00`);
+    const tanggalSah = !Number.isNaN(tanggal.getTime());
     const nilai = angkaPenjualan12Bulan[index];
     return {
       bulanKey: item.bulan,
-      bulan: new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(tanggal),
-      label: new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(tanggal),
+      bulan: tanggalSah ? new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(tanggal) : String(item.bulan || '-'),
+      label: tanggalSah ? new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(tanggal) : String(item.bulan || '-'),
       nilai,
       x: 48 + (index * (460 / Math.max(penjualan12Bulan.length - 1, 1))),
       y: 162 - ((nilai / skalaMaksPenjualan) * 136),
@@ -478,10 +486,16 @@ export function DashboardAnalitikPage({
               <span className="text-[11px] font-bold text-slate-600">Bulan</span>
               <input
                 type="month"
-                value={bulan}
+                value={bulanAktif}
                 onChange={(event) => {
-                  bulanDiubahManual.current = true;
-                  setBulan(event.target.value);
+                  const nilai = event.target.value;
+                  if (isBulanValid(nilai)) {
+                    bulanDiubahManual.current = true;
+                    setBulan(nilai);
+                  } else {
+                    bulanDiubahManual.current = false;
+                    setBulan(bulanDariTanggalAcuan(tanggalAcuan));
+                  }
                 }}
                 className="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-xs font-bold text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
                 aria-label="Pilih bulan analitik"
