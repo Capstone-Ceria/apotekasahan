@@ -73,14 +73,31 @@ export function DashboardAnalitikPage({
   });
 
   useEffect(() => {
-    const sinkronPrivasi = () => setNominalTersembunyi(isPrivacyModeEnabled());
+    const sinkronPrivasi = () => {
+      setNominalTersembunyi(isPrivacyModeEnabled());
+      setHiddenCards({});
+      try {
+        localStorage.removeItem('simaaf_dashboard_hidden_cards');
+      } catch {
+        // abaikan bila storage tidak tersedia
+      }
+    };
     window.addEventListener('simaaf:privacy-changed', sinkronPrivasi);
     return () => window.removeEventListener('simaaf:privacy-changed', sinkronPrivasi);
   }, []);
 
-  const toggleCardVisibility = (label) => {
+  const isCardHidden = (label, isCurrency) => (
+    hiddenCards[label] !== undefined
+      ? Boolean(hiddenCards[label])
+      : (isCurrency && nominalTersembunyi)
+  );
+
+  const toggleCardVisibility = (label, isCurrency) => {
     setHiddenCards((prev) => {
-      const next = { ...prev, [label]: !prev[label] };
+      const currentlyHidden = prev[label] !== undefined
+        ? Boolean(prev[label])
+        : (isCurrency && nominalTersembunyi);
+      const next = { ...prev, [label]: !currentlyHidden };
       try {
         localStorage.setItem('simaaf_dashboard_hidden_cards', JSON.stringify(next));
       } catch {
@@ -154,7 +171,7 @@ export function DashboardAnalitikPage({
       description: 'Sisa stok aktif × harga beli batch',
       rawValue: data?.nilai_persediaan_aktif,
       isCurrency: true,
-      formatter: (v) => formatRupiah(Math.round(v)),
+      formatter: (v) => formatRupiah(Math.round(v), { allowMask: false }),
       icon: Boxes,
       iconClass: 'bg-emerald-50 text-emerald-700',
     },
@@ -172,7 +189,7 @@ export function DashboardAnalitikPage({
       description: `Sisa stok lewat jendela retur • ED ${periode}`,
       rawValue: data?.nilai_stok_kedaluwarsa,
       isCurrency: true,
-      formatter: (v) => formatRupiah(Math.round(v)),
+      formatter: (v) => formatRupiah(Math.round(v), { allowMask: false }),
       icon: PackageX,
       iconClass: 'bg-rose-50 text-rose-700',
     },
@@ -183,7 +200,7 @@ export function DashboardAnalitikPage({
         : `Penjualan umum & resep × harga beli batch • ${periode}`,
       rawValue: data?.omzet_penjualan,
       isCurrency: true,
-      formatter: (v) => formatRupiah(Math.round(v)),
+      formatter: (v) => formatRupiah(Math.round(v), { allowMask: false }),
       icon: TrendingUp,
       iconClass: 'bg-sky-50 text-sky-700',
     },
@@ -507,7 +524,7 @@ export function DashboardAnalitikPage({
             <div key={item} className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white" />
           ))
           : metrics.map(({ label, description, rawValue, isCurrency, formatter, icon: Icon, iconClass }) => {
-            const kartuDisembunyikan = Boolean(hiddenCards[label]) || (isCurrency && nominalTersembunyi);
+            const kartuDisembunyikan = isCardHidden(label, isCurrency);
             return (
               <article key={label} className="animate-page-enter flex min-h-[96px] flex-col justify-between space-y-1.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md">
                 <div className="flex items-start justify-between gap-2">
@@ -526,7 +543,7 @@ export function DashboardAnalitikPage({
                   </p>
                   <button
                     type="button"
-                    onClick={() => toggleCardVisibility(label)}
+                    onClick={() => toggleCardVisibility(label, isCurrency)}
                     aria-pressed={kartuDisembunyikan}
                     aria-label={kartuDisembunyikan ? `Tampilkan ${label}` : `Sembunyikan ${label}`}
                     title={kartuDisembunyikan ? 'Tampilkan angka' : 'Sembunyikan angka'}
