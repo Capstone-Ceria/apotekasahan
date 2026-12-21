@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import PrediksiRisiko from './components/PrediksiRisiko';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { PwaProvider, usePwa } from './context/PwaContext';
@@ -34,6 +34,14 @@ function MainApp() {
   const [focusedQuery, setFocusedQuery] = useState('');
   const [pengingatInitialTab, setPengingatInitialTab] = useState('retur');
   const [laporanInitialOutgoingFilters, setLaporanInitialOutgoingFilters] = useState(null);
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const allowExitRef = useRef(false);
+  const navRef = useRef({
+    currentPage: 'dashboard',
+    homePage: 'dashboard',
+    hasHistory: false,
+    goBack: null,
+  });
   const [logoUrl, setLogoUrl] = useState(() => {
     const saved = localStorage.getItem('simaaf_logo_url') || '';
     return saved.startsWith('/logo-') ? '' : saved;
@@ -114,8 +122,43 @@ function MainApp() {
       }
     } else {
       setPageHistory([]);
+      setShowExitConfirm(false);
     }
   }, [user, isAdmin]);
+
+  useEffect(() => {
+    if (!user || typeof window === 'undefined') return undefined;
+
+    allowExitRef.current = false;
+    if (!window.history.state?.simaafGuard) {
+      window.history.replaceState({ simaafGuard: true, simaafRoot: true }, '');
+      window.history.pushState({ simaafGuard: true, simaafPage: navRef.current.currentPage }, '');
+    }
+
+    const onPopState = () => {
+      if (allowExitRef.current) return;
+      const { currentPage: cur, homePage: home, hasHistory, goBack } = navRef.current;
+      if (cur !== home || hasHistory) {
+        goBack?.();
+        return;
+      }
+      window.history.pushState({ simaafGuard: true, simaafPage: home }, '');
+      setShowExitConfirm(true);
+    };
+
+    const onBeforeUnload = (event) => {
+      if (allowExitRef.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, [Boolean(user)]);
 
   if (loading) {
     return (
@@ -167,6 +210,9 @@ function MainApp() {
       setPageHistory([]);
     } else if (pageId !== currentPage) {
       setPageHistory((prev) => [...prev.slice(-19), currentPage]);
+      if (typeof window !== 'undefined') {
+        window.history.pushState({ simaafGuard: true, simaafPage: pageId }, '');
+      }
     }
     setActivePage(pageId);
   };
@@ -186,6 +232,13 @@ function MainApp() {
     const previousPage = allowedHistory[allowedHistory.length - 1];
     setPageHistory(allowedHistory.slice(0, -1));
     setActivePage(previousPage);
+  };
+
+  navRef.current = {
+    currentPage,
+    homePage,
+    hasHistory: pageHistory.some((p) => validPages.includes(p)),
+    goBack: handleNavigateBack,
   };
 
   const getPageTitle = () => {
@@ -216,7 +269,7 @@ function MainApp() {
       logoUrl={logoUrl}
       onReconnectSync={handleReconnectSync}
     >
-      <div key={`${currentPage}-${refreshEpoch}`} data-privacy-epoch={privacyEpoch}>
+      <div key={`${currentPage}-${refreshEpoch}`} data-privacy-epoch={privacyEpoch} className="animate-page-enter">
       {currentPage === 'dashboard' && isAdmin && (
         <DashboardAnalitikPage
           tanggalAcuan={tanggalAcuan}
@@ -286,6 +339,49 @@ function MainApp() {
         />
       )}
       </div>
+
+      {showExitConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="simaaf-exit-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl space-y-4 animate-page-enter">
+            <div className="space-y-1">
+              <h2 id="simaaf-exit-title" className="text-sm sm:text-base font-extrabold text-slate-900">
+                Keluar dari SIMAAF?
+              </h2>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Anda sedang berada di halaman utama. Yakin ingin menutup atau kembali keluar dari aplikasi?
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowExitConfirm(false)}
+                className="btn-outline h-9 px-3.5 text-xs font-bold"
+              >
+                Tetap di Sini
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  allowExitRef.current = true;
+                  setShowExitConfirm(false);
+                  window.history.go(-2);
+                  window.setTimeout(() => {
+                    window.close();
+                  }, 120);
+                }}
+                className="h-9 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition active:scale-95 cursor-pointer"
+              >
+                Keluar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </Layout>
   );
 }

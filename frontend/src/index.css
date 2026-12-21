@@ -187,7 +187,147 @@
   animation: qaGearSpin 9s linear infinite reverse;
 }
 
+@property --simaaf-pie-sweep {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 100%;
+}
+
+@keyframes simaafPageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes simaafCardRise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-page-enter {
+  animation: simaafPageEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-page-enter > div > *,
+.stagger-children > * {
+  animation: simaafCardRise 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-page-enter > div > *:nth-child(1),
+.stagger-children > *:nth-child(1) { animation-delay: 0ms; }
+.animate-page-enter > div > *:nth-child(2),
+.stagger-children > *:nth-child(2) { animation-delay: 40ms; }
+.animate-page-enter > div > *:nth-child(3),
+.stagger-children > *:nth-child(3) { animation-delay: 80ms; }
+.animate-page-enter > div > *:nth-child(4),
+.stagger-children > *:nth-child(4) { animation-delay: 120ms; }
+.animate-page-enter > div > *:nth-child(5),
+.stagger-children > *:nth-child(5) { animation-delay: 160ms; }
+.animate-page-enter > div > *:nth-child(6),
+.stagger-children > *:nth-child(6) { animation-delay: 200ms; }
+.animate-page-enter > div > *:nth-child(n+7),
+.stagger-children > *:nth-child(n+7) { animation-delay: 230ms; }
+
+@keyframes simaafPieSweep {
+  from {
+    --simaaf-pie-sweep: 0%;
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  to {
+    --simaaf-pie-sweep: 100%;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes simaafChartLine {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes simaafChartArea {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes simaafChartDot {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes simaafBarGrow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-pie-pop {
+  -webkit-mask-image: conic-gradient(#000 var(--simaaf-pie-sweep), transparent 0);
+  mask-image: conic-gradient(#000 var(--simaaf-pie-sweep), transparent 0);
+  animation: simaafPieSweep 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-chart-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: simaafChartLine 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-chart-area {
+  animation: simaafChartArea 0.75s ease-out 0.18s both;
+}
+
+.animate-chart-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: simaafChartDot 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.animate-bar-grow {
+  transform-origin: left center;
+  animation: simaafBarGrow 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .animate-page-enter,
+  .animate-page-enter > div > *,
+  .stagger-children > *,
+  .animate-pie-pop,
+  .animate-chart-line,
+  .animate-chart-area,
+  .animate-chart-dot,
+  .animate-bar-grow,
   .animate-apotek-bob,
   .animate-apotek-stroll,
   .animate-cloud-float,

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { RefreshCw, CheckCircle2, AlertTriangle } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { RefreshCw, CheckCircle2, AlertTriangle, Search, ChevronDown, X } from 'lucide-react';
 import { predictBatchRisk } from '../services/aiRiskService';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -23,6 +23,9 @@ export default function PrediksiRisiko() {
   const [obatList, setObatList] = useState([]);
   const [extraCategories, setExtraCategories] = useState([]);
   const [selectedObatId, setSelectedObatId] = useState('');
+  const [obatSearch, setObatSearch] = useState('');
+  const [obatDropdownOpen, setObatDropdownOpen] = useState(false);
+  const obatPickerRef = useRef(null);
 
   const [form, setForm] = useState({
     qty_masuk: 100,
@@ -88,12 +91,44 @@ export default function PrediksiRisiko() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [obatList]);
 
-  const handlePickObat = (e) => {
-    const id = e.target.value;
+  const filteredObatList = useMemo(() => {
+    const q = obatSearch.trim().toLowerCase();
+    if (!q) return obatList;
+    return obatList.filter((o) => {
+      const nama = String(o.nama_obat || o.nama || '').toLowerCase();
+      const kat = String(o.kategori || '').toLowerCase();
+      return nama.includes(q) || kat.includes(q);
+    });
+  }, [obatList, obatSearch]);
+
+  useEffect(() => {
+    if (!obatDropdownOpen) return undefined;
+    const onOutside = (ev) => {
+      if (obatPickerRef.current && !obatPickerRef.current.contains(ev.target)) {
+        setObatDropdownOpen(false);
+      }
+    };
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') setObatDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [obatDropdownOpen]);
+
+  const handlePickObat = (id) => {
     setSelectedObatId(id);
-    if (!id) return;
+    setObatDropdownOpen(false);
+    if (!id) {
+      setObatSearch('');
+      return;
+    }
     const found = obatList.find((o) => String(o.id) === String(id));
     if (!found) return;
+    setObatSearch(`${found.nama_obat || found.nama} (${found.kategori || 'Umum'} • ${found.satuan || 'unit'})`);
     setForm((prev) => ({
       ...prev,
       harga: Number(found.harga_beli_ref) > 0 ? Number(found.harga_beli_ref) : prev.harga,
@@ -184,42 +219,100 @@ export default function PrediksiRisiko() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-4">
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-6 shadow-2xs space-y-5">
-        <div className="space-y-1 border-b border-slate-100 pb-4">
-          <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+      <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs space-y-3.5">
+        <div className="space-y-0.5 border-b border-slate-100 pb-3">
+          <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
             Prediksi Risiko Kedaluwarsa Batch Obat
           </h2>
-          <p className="text-xs text-slate-500">
-            Simulasikan parameter batch baru atau stok berjalan untuk memperkirakan tingkat risiko
-            kedaluwarsa lewat layanan AI.
+          <p className="text-[11.5px] text-slate-500">
+            Simulasikan parameter batch baru atau stok berjalan untuk memperkirakan tingkat risiko kedaluwarsa lewat layanan AI.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-3">
           {obatList.length > 0 && (
-            <label className="block space-y-1">
-              <span className="text-xs font-bold text-slate-700">
+            <div ref={obatPickerRef} className="relative space-y-1">
+              <label className="block text-[11.5px] font-bold text-slate-700">
                 Isi Cepat dari Master Obat (Opsional)
-              </span>
-              <select
-                value={selectedObatId}
-                onChange={handlePickObat}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-xs sm:text-sm font-semibold text-slate-800"
-              >
-                <option value="">-- Ketik / atur parameter manual --</option>
-                {obatList.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.nama_obat || o.nama} ({o.kategori || 'Umum'} • {o.satuan || 'unit'})
-                  </option>
-                ))}
-              </select>
-            </label>
+              </label>
+              <div className="relative flex items-center">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
+                <input
+                  type="text"
+                  value={obatSearch}
+                  onFocus={() => setObatDropdownOpen(true)}
+                  onChange={(e) => {
+                    setObatSearch(e.target.value);
+                    setSelectedObatId('');
+                    setObatDropdownOpen(true);
+                  }}
+                  placeholder="Cari nama obat atau pilih dari daftar..."
+                  className="w-full pl-8 pr-14 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-xs sm:text-sm font-semibold text-slate-800"
+                />
+                {(obatSearch || selectedObatId) && (
+                  <button
+                    type="button"
+                    onClick={() => handlePickObat('')}
+                    aria-label="Hapus pilihan obat"
+                    className="absolute right-7 p-1 rounded-md text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setObatDropdownOpen((v) => !v)}
+                  aria-label="Buka daftar obat"
+                  className="absolute right-2 p-1 rounded-md text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <ChevronDown className={`w-4 h-4 transition-transform ${obatDropdownOpen ? 'rotate-180' : ''}`} />
+                </button>
+              </div>
+
+              {obatDropdownOpen && (
+                <div className="absolute z-30 left-0 right-0 mt-1 rounded-xl border border-slate-200 bg-white shadow-lg max-h-52 overflow-y-auto divide-y divide-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => handlePickObat('')}
+                    className={`w-full px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 cursor-pointer ${
+                      !selectedObatId ? 'bg-emerald-50/70 text-emerald-800' : 'text-slate-500'
+                    }`}
+                  >
+                    -- Ketik / atur parameter manual --
+                  </button>
+                  {filteredObatList.length === 0 ? (
+                    <p className="px-3 py-2.5 text-xs text-slate-400">
+                      Obat "{obatSearch}" tidak ditemukan.
+                    </p>
+                  ) : (
+                    filteredObatList.map((o) => {
+                      const active = String(selectedObatId) === String(o.id);
+                      return (
+                        <button
+                          key={o.id}
+                          type="button"
+                          onClick={() => handlePickObat(o.id)}
+                          className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 hover:bg-emerald-50/70 transition cursor-pointer ${
+                            active ? 'bg-emerald-50 text-emerald-900 font-bold' : 'text-slate-700'
+                          }`}
+                        >
+                          <span className="truncate font-semibold">{o.nama_obat || o.nama}</span>
+                          <span className="shrink-0 text-[10.5px] text-slate-400">
+                            {o.kategori || 'Umum'} • {o.satuan || 'unit'}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
             <label className="block space-y-1">
-              <span className="text-xs font-bold text-slate-700">Qty Masuk</span>
+              <span className="text-[11.5px] font-bold text-slate-700">Qty Masuk</span>
               <input
                 type="number"
                 min={1}
@@ -227,12 +320,12 @@ export default function PrediksiRisiko() {
                 value={form.qty_masuk}
                 onChange={handleChange}
                 required
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-sm text-slate-900"
+                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-sm text-slate-900"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-bold text-slate-700">Harga Beli per Satuan (Rp)</span>
+              <span className="text-[11.5px] font-bold text-slate-700">Harga Beli / Satuan (Rp)</span>
               <input
                 type="number"
                 min={0}
@@ -240,12 +333,12 @@ export default function PrediksiRisiko() {
                 value={form.harga}
                 onChange={handleChange}
                 required
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-sm text-slate-900"
+                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-sm text-slate-900"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-bold text-slate-700">Sisa Umur ED saat Masuk (Hari)</span>
+              <span className="text-[11.5px] font-bold text-slate-700">Sisa Umur ED (Hari)</span>
               <input
                 type="number"
                 min={1}
@@ -253,19 +346,19 @@ export default function PrediksiRisiko() {
                 value={form.umur_exp_hari_saat_masuk}
                 onChange={handleChange}
                 required
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-sm text-slate-900"
+                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-sm text-slate-900"
               />
             </label>
 
-            <label className="block space-y-1">
-              <span className="text-xs font-bold text-slate-700">
+            <label className="block space-y-1 sm:col-span-2 md:col-span-2">
+              <span className="text-[11.5px] font-bold text-slate-700">
                 Aturan Retur Distributor (Bulan sebelum ED)
               </span>
               <select
                 name="aturan_retur_bulan"
                 value={form.aturan_retur_bulan}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-sm font-semibold text-slate-900"
+                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-sm font-semibold text-slate-900"
               >
                 <option value={0}>0 Bulan (Tidak Bisa Retur)</option>
                 <option value={1}>1 Bulan Sebelum ED</option>
@@ -275,7 +368,7 @@ export default function PrediksiRisiko() {
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-bold text-slate-700">Rata-rata Penjualan Harian</span>
+              <span className="text-[11.5px] font-bold text-slate-700">Penjualan Harian</span>
               <input
                 type="number"
                 min={0}
@@ -284,17 +377,17 @@ export default function PrediksiRisiko() {
                 value={form.rata_rata_penjualan_harian}
                 onChange={handleChange}
                 required
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-sm text-slate-900"
+                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-sm text-slate-900"
               />
             </label>
 
-            <label className="block space-y-1">
-              <span className="text-xs font-bold text-slate-700">Kategori Obat</span>
+            <label className="block space-y-1 sm:col-span-1 md:col-span-2">
+              <span className="text-[11.5px] font-bold text-slate-700">Kategori Obat</span>
               <select
                 name="kategori"
                 value={form.kategori}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-sm font-semibold text-slate-900"
+                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-sm font-semibold text-slate-900"
               >
                 {!kategoriOptions.includes(form.kategori) && (
                   <option value={form.kategori}>{form.kategori}</option>
@@ -307,13 +400,13 @@ export default function PrediksiRisiko() {
               </select>
             </label>
 
-            <label className="block space-y-1 sm:col-span-2">
-              <span className="text-xs font-bold text-slate-700">Satuan</span>
+            <label className="block space-y-1">
+              <span className="text-[11.5px] font-bold text-slate-700">Satuan</span>
               <select
                 name="satuan"
                 value={form.satuan}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-sm font-semibold text-slate-900"
+                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 focus:outline-none text-sm font-semibold text-slate-900"
               >
                 {!satuanOptions.includes(form.satuan) && (
                   <option value={form.satuan}>{form.satuan}</option>
@@ -327,48 +420,52 @@ export default function PrediksiRisiko() {
             </label>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 pt-1">
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                name="boleh_retur"
-                checked={form.boleh_retur}
-                onChange={handleChange}
-                className="w-4 h-4 accent-emerald-600 rounded"
-              />
-              <span>Boleh Retur ke Distributor</span>
-            </label>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  name="boleh_retur"
+                  checked={form.boleh_retur}
+                  onChange={handleChange}
+                  className="w-4 h-4 accent-emerald-600 rounded"
+                />
+                <span>Boleh Retur ke Distributor</span>
+              </label>
 
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                name="perlu_resep"
-                checked={form.perlu_resep}
-                onChange={handleChange}
-                className="w-4 h-4 accent-emerald-600 rounded"
-              />
-              <span>Perlu Resep Dokter</span>
-            </label>
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  name="perlu_resep"
+                  checked={form.perlu_resep}
+                  onChange={handleChange}
+                  className="w-4 h-4 accent-emerald-600 rounded"
+                />
+                <span>Perlu Resep Dokter</span>
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full sm:w-auto px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-xs transition active:scale-95 cursor-pointer"
+            >
+              {loading ? 'Menganalisis...' : 'Cek Risiko Kedaluwarsa'}
+            </button>
           </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer"
-          >
-            {loading ? 'Menganalisis...' : 'Cek Risiko Kedaluwarsa'}
-          </button>
         </form>
+      </div>
 
+      <div className="lg:col-span-5 space-y-3">
         {error && (
           <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
             Error: {error}
           </div>
         )}
 
-        {result && (
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-            <div className="flex items-center gap-3 flex-wrap">
+        {result ? (
+          <div className="animate-page-enter p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-3">
+            <div className="flex items-center gap-2.5 flex-wrap">
               <span
                 className={`px-3 py-1 rounded-lg text-xs font-extrabold ${
                   badgeClass[result.risk_level] || 'bg-slate-800 text-white'
@@ -384,22 +481,28 @@ export default function PrediksiRisiko() {
               )}
             </div>
 
-            <p className="text-xs sm:text-sm text-slate-700">
+            <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
               <strong className="text-slate-900">Rekomendasi:</strong> {result.rekomendasi}
             </p>
 
-            <div className="pt-2 border-t border-slate-200 text-[11.5px] text-slate-500">
-              Estimasi Habis: {result.detail_kalkulasi.estimasi_hari_habis} hari |{' '}
-              Rasio Habis vs ED: {result.detail_kalkulasi.rasio_habis_vs_exp}x |{' '}
-              Nilai Stok: {formatRupiah(result.detail_kalkulasi.nilai_masuk)}
+            <div className="pt-2 border-t border-slate-100 text-[11.5px] text-slate-500 flex flex-wrap gap-x-2 gap-y-1">
+              <span>Estimasi Habis: <strong className="text-slate-700">{result.detail_kalkulasi.estimasi_hari_habis} hari</strong></span>
+              <span>•</span>
+              <span>Rasio Habis vs ED: <strong className="text-slate-700">{result.detail_kalkulasi.rasio_habis_vs_exp}x</strong></span>
+              <span>•</span>
+              <span>Nilai Stok: <strong className="text-slate-700">{formatRupiah(result.detail_kalkulasi.nilai_masuk)}</strong></span>
             </div>
           </div>
+        ) : (
+          <div className="p-4 rounded-2xl bg-white/80 border border-dashed border-slate-300 text-xs text-slate-500 space-y-1">
+            <p className="font-bold text-slate-700">Hasil Analisis Risiko AI</p>
+            <p>Isi parameter batch di sebelah kiri lalu klik <strong>Cek Risiko Kedaluwarsa</strong> untuk melihat tingkat risiko dan rekomendasinya.</p>
+          </div>
         )}
-      </div>
 
       {isAdmin && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3">
+          <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row sm:items-center lg:items-start xl:items-center justify-between gap-2.5">
             <div className="min-w-0">
               <h3 className="text-xs sm:text-sm font-extrabold text-slate-900">
                 Pembaruan Skor Risiko Batch Inventori
@@ -447,6 +550,7 @@ export default function PrediksiRisiko() {
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }

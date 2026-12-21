@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Boxes, CalendarDays, PackageX, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react';
+import { AlertTriangle, Boxes, CalendarDays, Eye, EyeOff, PackageX, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react';
 import { api, USE_MOCK } from '../services/api';
-import { formatRupiah } from '../utils/formatters';
+import { formatRupiah, isPrivacyModeEnabled } from '../utils/formatters';
 import { useCacheRefresh } from '../hooks/useCacheRefresh';
+import { AnimatedNumber } from '../components/common/AnimatedNumber';
 
 function bulanLokalSekarang() {
   const sekarang = new Date();
@@ -60,6 +61,34 @@ export function DashboardAnalitikPage({
   const [statusRisikoHover, setStatusRisikoHover] = useState(null);
   const [posisiTooltip, setPosisiTooltip] = useState(null);
   const [titikPenjualanHover, setTitikPenjualanHover] = useState(null);
+  const [nominalTersembunyi, setNominalTersembunyi] = useState(() => isPrivacyModeEnabled());
+  const [hiddenCards, setHiddenCards] = useState(() => {
+    try {
+      const raw = localStorage.getItem('simaaf_dashboard_hidden_cards');
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    const sinkronPrivasi = () => setNominalTersembunyi(isPrivacyModeEnabled());
+    window.addEventListener('simaaf:privacy-changed', sinkronPrivasi);
+    return () => window.removeEventListener('simaaf:privacy-changed', sinkronPrivasi);
+  }, []);
+
+  const toggleCardVisibility = (label) => {
+    setHiddenCards((prev) => {
+      const next = { ...prev, [label]: !prev[label] };
+      try {
+        localStorage.setItem('simaaf_dashboard_hidden_cards', JSON.stringify(next));
+      } catch {
+        // abaikan bila storage tidak tersedia
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (bulanDiubahManual.current) return;
@@ -123,21 +152,27 @@ export function DashboardAnalitikPage({
     {
       label: 'Nilai Persediaan Aktif',
       description: 'Sisa stok aktif × harga beli batch',
-      value: rupiahAtauKosong(data?.nilai_persediaan_aktif),
+      rawValue: data?.nilai_persediaan_aktif,
+      isCurrency: true,
+      formatter: (v) => formatRupiah(Math.round(v)),
       icon: Boxes,
       iconClass: 'bg-emerald-50 text-emerald-700',
     },
     {
       label: 'Jumlah Batch Berisiko',
       description: `ED ${periode} • risiko tinggi/retur lewat batas`,
-      value: Number(data?.jumlah_batch_berisiko || 0),
+      rawValue: Number(data?.jumlah_batch_berisiko || 0),
+      isCurrency: false,
+      formatter: (v) => new Intl.NumberFormat('id-ID').format(Math.round(v)),
       icon: AlertTriangle,
       iconClass: 'bg-amber-50 text-amber-700',
     },
     {
       label: 'Nilai Stok Kedaluwarsa',
       description: `Sisa stok lewat jendela retur • ED ${periode}`,
-      value: rupiahAtauKosong(data?.nilai_stok_kedaluwarsa),
+      rawValue: data?.nilai_stok_kedaluwarsa,
+      isCurrency: true,
+      formatter: (v) => formatRupiah(Math.round(v)),
       icon: PackageX,
       iconClass: 'bg-rose-50 text-rose-700',
     },
@@ -146,7 +181,9 @@ export function DashboardAnalitikPage({
       description: data?.omzet_penjualan === null || data?.omzet_penjualan === undefined
         ? 'Transaksi atau harga beli belum tersedia'
         : `Penjualan umum & resep × harga beli batch • ${periode}`,
-      value: rupiahAtauKosong(data?.omzet_penjualan),
+      rawValue: data?.omzet_penjualan,
+      isCurrency: true,
+      formatter: (v) => formatRupiah(Math.round(v)),
       icon: TrendingUp,
       iconClass: 'bg-sky-50 text-sky-700',
     },
@@ -397,95 +434,115 @@ export function DashboardAnalitikPage({
   }
 
   return (
-    <div className="space-y-3">
-      <section className="relative overflow-hidden rounded-2xl border border-[#BEE5D2] bg-gradient-to-br from-[#F3FBF7] via-[#E5F6EE] to-[#D2EFE1] p-4 sm:p-5 shadow-[0_4px_18px_rgba(5,150,105,0.07)]">
+    <div className="space-y-2.5">
+      <section className="relative overflow-hidden rounded-2xl border border-[#BEE5D2] bg-gradient-to-br from-[#F3FBF7] via-[#E5F6EE] to-[#D2EFE1] p-3 sm:p-4 shadow-[0_4px_18px_rgba(5,150,105,0.07)]">
         <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-white/40 blur-2xl" />
-        <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="relative z-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-white/90 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 shadow-2xs">
-              <span className={`h-1.5 w-1.5 rounded-full ${USE_MOCK ? 'bg-amber-500' : 'bg-emerald-600'}`} />
-              {USE_MOCK ? 'Mode Simulasi' : 'Data Backend'}
-            </span>
-            <h1 className="mt-2 text-lg font-black tracking-tight text-slate-950 sm:text-xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-white/90 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 shadow-2xs">
+                <span className={`h-1.5 w-1.5 rounded-full ${USE_MOCK ? 'bg-amber-500' : 'bg-emerald-600'}`} />
+                {USE_MOCK ? 'Mode Simulasi' : 'Data Backend'}
+              </span>
+              <span className="text-[11px] font-semibold text-slate-600">
+                Periode: <strong className="text-slate-800">{periode}</strong>
+              </span>
+            </div>
+            <h1 className="mt-1.5 text-base font-black tracking-tight text-slate-950 sm:text-lg">
               Analitik Persediaan & Penjualan
             </h1>
-            <p className="mt-0.5 text-xs font-medium leading-relaxed text-slate-600">
+            <p className="text-[11px] font-medium leading-relaxed text-slate-600">
               Ringkasan nilai stok aktif, risiko, kedaluwarsa, dan omzet berdasarkan periode.
             </p>
           </div>
-          <label className="flex items-center gap-2 rounded-xl border border-white bg-white/90 px-3 py-2 shadow-2xs">
-            <CalendarDays className="h-4 w-4 shrink-0 text-emerald-700" />
-            <span className="text-xs font-bold text-slate-600">Bulan</span>
-            <input
-              type="month"
-              value={bulan}
-              onChange={(event) => {
-                bulanDiubahManual.current = true;
-                setBulan(event.target.value);
-              }}
-              className="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-              aria-label="Pilih bulan analitik"
-            />
-          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 rounded-xl border border-white bg-white/90 px-2.5 py-1.5 shadow-2xs">
+              <CalendarDays className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+              <span className="text-[11px] font-bold text-slate-600">Bulan</span>
+              <input
+                type="month"
+                value={bulan}
+                onChange={(event) => {
+                  bulanDiubahManual.current = true;
+                  setBulan(event.target.value);
+                }}
+                className="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-xs font-bold text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                aria-label="Pilih bulan analitik"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => muatAnalitik(true)}
+              disabled={refreshing || loading}
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white bg-white/90 px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-emerald-300 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              Muat Ulang
+            </button>
+          </div>
         </div>
       </section>
 
       {USE_MOCK && (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-amber-800">
           Tampilan sedang memakai data simulasi. Untuk membaca PostgreSQL, atur <code className="font-bold">VITE_USE_MOCK=false</code> dan jalankan backend dengan <code className="font-bold">DATABASE_URL</code>.
         </p>
       )}
 
       {error && (
-        <div role="alert" className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-800">
+        <div role="alert" className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
       {adaNilaiBelumTersedia && (
-        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-amber-800">
           Sebagian nilai belum dapat dihitung. Pastikan harga beli batch atau harga acuan obat tersedia dan data transaksi bulan terpilih sudah tercatat.
         </p>
       )}
 
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs font-semibold text-slate-500">Periode laporan: <span className="font-extrabold text-slate-700">{periode}</span></p>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => muatAnalitik(true)}
-            disabled={refreshing || loading}
-            className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-emerald-300 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            Muat Ulang
-          </button>
-        </div>
-      </div>
-
-      <section aria-label="Ringkasan analitik" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Ringkasan analitik" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 stagger-children">
         {loading
           ? [1, 2, 3, 4].map((item) => (
-            <div key={item} className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+            <div key={item} className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white" />
           ))
-          : metrics.map(({ label, description, value, icon: Icon, iconClass }) => (
-            <article key={label} className="flex min-h-32 flex-col justify-between space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-all duration-200 hover:border-emerald-200 hover:shadow-md">
-              <div className="flex items-start justify-between gap-3">
-                <h2 className="text-xs font-bold text-slate-500">{label}</h2>
-                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${iconClass}`}>
-                  <Icon className="h-4 w-4" />
-                </span>
-              </div>
-              <p className="whitespace-nowrap text-sm font-black tracking-tight text-slate-950 tabular-nums xl:text-lg">
-                {error ? '-' : value}
-              </p>
-              <p className="text-[11px] font-medium text-slate-500">{description}</p>
-            </article>
-          ))}
+          : metrics.map(({ label, description, rawValue, isCurrency, formatter, icon: Icon, iconClass }) => {
+            const kartuDisembunyikan = Boolean(hiddenCards[label]) || (isCurrency && nominalTersembunyi);
+            return (
+              <article key={label} className="animate-page-enter flex min-h-[96px] flex-col justify-between space-y-1.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md">
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="text-[11px] font-bold text-slate-500">{label}</h2>
+                  <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl ${iconClass}`}>
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="whitespace-nowrap text-base font-black tracking-tight text-slate-950 tabular-nums xl:text-lg">
+                    {error
+                      ? '-'
+                      : kartuDisembunyikan
+                        ? (isCurrency ? 'Rp •••••••' : '•••••')
+                        : <AnimatedNumber value={rawValue} formatter={formatter} />}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => toggleCardVisibility(label)}
+                    aria-pressed={kartuDisembunyikan}
+                    aria-label={kartuDisembunyikan ? `Tampilkan ${label}` : `Sembunyikan ${label}`}
+                    title={kartuDisembunyikan ? 'Tampilkan angka' : 'Sembunyikan angka'}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition cursor-pointer"
+                  >
+                    {kartuDisembunyikan ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+                <p className="text-[10.5px] font-medium text-slate-500 truncate" title={description}>{description}</p>
+              </article>
+            );
+          })}
       </section>
 
-      <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2">
-      <section aria-label="Persentase status risiko batch" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <div className="grid grid-cols-1 items-stretch gap-2.5 lg:grid-cols-3">
+      <section aria-label="Persentase status risiko batch" className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 className="text-sm font-extrabold text-slate-900">Persentase Status Risiko Batch</h2>
@@ -506,7 +563,7 @@ export function DashboardAnalitikPage({
             Belum ada data batch.
           </p>
         ) : (
-          <div className="mt-4 flex flex-col items-center gap-4">
+          <div className="mt-3 flex flex-col items-center gap-3">
             {totalBatchStatusRisiko === 0 ? (
               <p className="rounded-lg bg-slate-50 px-3 py-3 text-xs font-medium text-slate-500">
                 Belum ada batch dengan status risiko.
@@ -515,7 +572,7 @@ export function DashboardAnalitikPage({
               <div
                 role="group"
                 aria-label={`Diagram pie status risiko dari ${new Intl.NumberFormat('id-ID').format(totalBatchStatusRisiko)} batch. Arahkan kursor ke irisan untuk melihat persentase.`}
-                className="relative h-40 w-40 shrink-0 rounded-full"
+                className="relative h-32 w-32 shrink-0 rounded-full animate-pie-pop"
                 style={{
                   background: `conic-gradient(${irisanStatusRisiko.map((item) => (
                     `${warnaStatusRisiko[item.status_risiko] || '#64748b'} ${item.mulai}% ${item.akhir}%`
@@ -591,7 +648,7 @@ export function DashboardAnalitikPage({
                 )}
               </div>
             )}
-            <ul className="w-full max-w-sm space-y-3">
+            <ul className="w-full space-y-1.5">
               {irisanStatusRisiko.map((item) => (
                 <li
                   key={item.status_risiko}
@@ -635,7 +692,7 @@ export function DashboardAnalitikPage({
         )}
       </section>
 
-      <section aria-label="Diagram garis penjualan 12 bulan terakhir" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <section aria-label="Diagram garis penjualan 12 bulan terakhir" className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 className="text-sm font-extrabold text-slate-900">Penjualan 12 Bulan Terakhir</h2>
@@ -666,6 +723,12 @@ export function DashboardAnalitikPage({
               aria-label={`Diagram garis jumlah unit terjual selama 12 bulan hingga ${periode}`}
               className="block h-auto w-full overflow-visible"
             >
+              <defs>
+                <linearGradient id="salesAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.25" />
+                  <stop offset="100%" stopColor="#10b981" stopOpacity="0.01" />
+                </linearGradient>
+              </defs>
               {[0, 1, 2, 3, 4].map((tick) => {
                 const y = 26 + (tick * 34);
                 const nilai = langkahTick * (4 - tick);
@@ -678,9 +741,22 @@ export function DashboardAnalitikPage({
                   </g>
                 );
               })}
-              <path d={areaPenjualan} fill="#10b981" fillOpacity="0.1" />
-              <path d={jalurPenjualan} fill="none" stroke="#059669" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" />
-              {titikPenjualan.map((titik) => {
+              <path key={`area-${bulan}`} d={areaPenjualan} fill="url(#salesAreaGrad)" className="animate-chart-area" />
+              <path key={`line-${bulan}`} d={jalurPenjualan} pathLength="1" fill="none" stroke="#059669" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" className="animate-chart-line" />
+              {titikPenjualanHover && (
+                <line
+                  x1={titikPenjualanHover.x}
+                  y1="26"
+                  x2={titikPenjualanHover.x}
+                  y2="162"
+                  stroke="#10b981"
+                  strokeWidth="1.25"
+                  strokeDasharray="3 3"
+                  opacity="0.55"
+                  pointerEvents="none"
+                />
+              )}
+              {titikPenjualan.map((titik, index) => {
                 const perbaruiHoverTitik = (event) => {
                   const batas = event.currentTarget.ownerSVGElement.getBoundingClientRect();
                   setTitikPenjualanHover({
@@ -723,6 +799,7 @@ export function DashboardAnalitikPage({
                       />
                     )}
                     <circle
+                      key={`dot-${bulan}-${titik.label}`}
                       cx={titik.x}
                       cy={titik.y}
                       r="4"
@@ -730,6 +807,8 @@ export function DashboardAnalitikPage({
                       stroke="#059669"
                       strokeWidth="2.5"
                       pointerEvents="none"
+                      className="animate-chart-dot"
+                      style={{ animationDelay: `${140 + index * 55}ms` }}
                     >
                       <title>{`${titik.label}: ${new Intl.NumberFormat('id-ID').format(titik.nilai)} unit`}</title>
                     </circle>
@@ -755,34 +834,32 @@ export function DashboardAnalitikPage({
           </div>
         )}
       </section>
-      </div>
-
-      <section aria-label="Diagram batang horizontal penjualan per kategori" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <section aria-label="Diagram batang horizontal penjualan per kategori" className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 className="text-sm font-extrabold text-slate-900">Penjualan per Kategori</h2>
             <p className="mt-0.5 text-[11px] font-medium text-slate-500">
-              Penjualan umum & resep × harga beli batch, dikelompokkan menurut kategori.
+              Penjualan umum & resep × harga beli batch.
             </p>
           </div>
-          <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+          <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
             {periode}
           </span>
         </div>
 
         {loading ? (
-          <div className="mt-4 h-10 animate-pulse rounded-lg bg-slate-100" />
+          <div className="mt-3 h-10 animate-pulse rounded-lg bg-slate-100" />
         ) : error ? (
-          <p className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+          <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
             Matriks penjualan tidak dapat dimuat.
           </p>
         ) : penjualanKategori.length === 0 ? (
-          <p className="mt-4 rounded-lg bg-slate-50 px-3 py-3 text-xs font-medium text-slate-500">
+          <p className="mt-3 rounded-lg bg-slate-50 px-3 py-3 text-xs font-medium text-slate-500">
             Belum ada transaksi keluar pada bulan {periode}.
           </p>
         ) : (
-          <div className="mt-4 space-y-4" role="list">
-            {penjualanKategoriTerurut.map((item) => {
+          <div className="mt-3 space-y-2.5" role="list">
+            {penjualanKategoriTerurut.map((item, index) => {
               const nilai = Number(item.total_penjualan) || 0;
               const lebarBatang = penjualanKategoriMaks > 0
                 ? (Math.max(0, nilai) / penjualanKategoriMaks) * 100
@@ -794,35 +871,38 @@ export function DashboardAnalitikPage({
                     type="button"
                     aria-label={`Buka riwayat barang keluar kategori ${kategori} bulan ${periode}`}
                     onClick={() => onNavigateToLaporan?.(filterLaporanUntukBulan(bulan, kategori))}
-                    className="w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="w-full rounded-lg p-0.5 text-left transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                   >
-                    <span className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
+                    <span className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[11.5px]">
                       <span className="font-semibold text-slate-700">{kategori}</span>
                       <span className="font-bold tabular-nums text-slate-900">
                         {rupiahAtauKosong(item.total_penjualan)}
                       </span>
                     </span>
-                    <span aria-hidden="true" className="block h-3 overflow-hidden rounded-full bg-slate-100">
+                    <span aria-hidden="true" className="block h-2.5 overflow-hidden rounded-full bg-slate-100">
                       <span
-                        className="block h-full rounded-full bg-emerald-500 transition-[width]"
-                        style={{ width: `${lebarBatang}%` }}
+                        className="block h-full rounded-full bg-gradient-to-r from-emerald-600 to-emerald-400 transition-[width] animate-bar-grow"
+                        style={{ width: `${lebarBatang}%`, animationDelay: `${index * 65}ms` }}
                       />
                     </span>
                   </button>
                 </div>
               );
             })}
-            <div className="flex items-center justify-between gap-3 border-t-2 border-emerald-100 bg-emerald-50/70 px-3 py-2.5 text-xs">
-              <span className="font-extrabold text-emerald-900">Total Penjualan Bulanan</span>
+            <div className="flex items-center justify-between gap-2 rounded-lg border-t-2 border-emerald-100 bg-emerald-50/70 px-2.5 py-2 text-xs">
+              <span className="font-extrabold text-emerald-900">Total Bulanan</span>
               <span className="font-black tabular-nums text-emerald-900">
-                {rupiahAtauKosong(data?.omzet_penjualan)}
+                {nominalTersembunyi
+                  ? 'Rp •••••••'
+                  : <AnimatedNumber value={data?.omzet_penjualan} formatter={(v) => formatRupiah(Math.round(v))} />}
               </span>
             </div>
           </div>
         )}
       </section>
+      </div>
 
-      <section aria-label="Rekomendasi berdasarkan analitik" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <section aria-label="Rekomendasi berdasarkan analitik" className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
         <div>
           <h2 className="text-sm font-extrabold text-slate-900">Rekomendasi Operasional</h2>
           <p className="mt-0.5 text-[11px] font-medium text-slate-500">
@@ -854,7 +934,7 @@ export function DashboardAnalitikPage({
                 Perbandingan kategori tertinggi dan terendah memerlukan transaksi pada sedikitnya dua kategori.
               </p>
             )}
-            <ul className="mt-4 grid grid-cols-1 gap-3">
+            <ul className="mt-2.5 grid grid-cols-1 gap-2 md:grid-cols-2">
               {rekomendasi.map(({ judul, detail, aksi, jalankan, warna, ikon: Icon }) => (
                 <li
                   key={judul}
