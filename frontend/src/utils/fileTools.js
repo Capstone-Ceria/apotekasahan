@@ -3,6 +3,57 @@ import { api } from '../services/api';
 const BATAS_FOTO_BYTE = 5 * 1024 * 1024;
 const BATAS_DOKUMEN_BYTE = 10 * 1024 * 1024;
 
+// Foto untuk OCR diperkecil dulu agar unggah dan proses Gemini cepat (mencegah timeout).
+// 2000 px masih cukup tajam untuk teks faktur; foto yang sudah kecil dikirim apa adanya.
+const OCR_SISI_MAKS_PX = 2000;
+const OCR_KUALITAS_JPEG = 0.85;
+const OCR_LEWATI_DI_BAWAH_BYTE = 800 * 1024;
+
+function muatGambar(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Gambar tidak dapat dibaca'));
+    };
+    img.src = url;
+  });
+}
+
+/** Perkecil foto (JPG/PNG/WEBP) sebelum OCR. Bila gagal atau tidak lebih kecil, berkas asli dipakai. */
+export async function kecilkanFotoUntukOcr(file) {
+  if (typeof document === 'undefined' || !file || !/^image\/(jpeg|png|webp)$/.test(file.type || '')) {
+    return file;
+  }
+  try {
+    const img = await muatGambar(file);
+    const sisiTerpanjang = Math.max(img.naturalWidth, img.naturalHeight);
+    if (sisiTerpanjang <= OCR_SISI_MAKS_PX && file.size <= OCR_LEWATI_DI_BAWAH_BYTE) return file;
+
+    const skala = Math.min(1, OCR_SISI_MAKS_PX / sisiTerpanjang);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.naturalWidth * skala);
+    canvas.height = Math.round(img.naturalHeight * skala);
+    const ctx = canvas.getContext('2d');
+    // Latar putih agar area transparan PNG tidak menjadi hitam di JPEG
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', OCR_KUALITAS_JPEG));
+    if (!blob || blob.size >= file.size) return file;
+    const nama = (file.name || 'faktur').replace(/\.[^.]+$/, '') + '.jpg';
+    return new File([blob], nama, { type: 'image/jpeg' });
+  } catch {
+    return file;
+  }
+}
+
 const AI_CONFIG_KEY = 'simaaf_ai_config';
 // API key disimpan terpisah di sessionStorage: hilang saat tab/browser ditutup atau logout,
 // tidak menetap di localStorage. Provider & model (bukan rahasia) tetap di localStorage.
@@ -569,7 +620,8 @@ export async function parseUploadedDocument(file, obatList = [], distributors = 
   // Alur gambar atau PDF: selalu panggil OCR server-side (Gemini di AI service).
   // Tanpa fallback ke data simulasi; kegagalan dilempar sebagai error yang jelas.
   if (isImage || isPdf) {
-    const hasil = await api.ekstrakFakturFoto(file, { mode });
+    const berkasOcr = isImage ? await kecilkanFotoUntukOcr(file) : file;
+    const hasil = await api.ekstrakFakturFoto(berkasOcr, { mode });
     if (!hasil || !hasil.sukses) {
       throw new Error((hasil && hasil.pesan) || 'Layanan OCR gagal memproses faktur.');
     }

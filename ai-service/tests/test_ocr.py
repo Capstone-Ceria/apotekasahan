@@ -122,6 +122,41 @@ class UnitOcrService(unittest.TestCase):
         self.assertEqual(fake.model_dipanggil, ["model-utama", "model-cadangan"])
         self.assertEqual(hasil["no_faktur"], "INV-2026-00981")
 
+    def test_model_timeout_pindah_ke_model_cadangan(self):
+        class ModelsLambat:
+            def __init__(self):
+                self.model_dipanggil = []
+
+            def generate_content(self, **kwargs):
+                self.model_dipanggil.append(kwargs["model"])
+                if len(self.model_dipanggil) == 1:
+                    raise TimeoutError("The read operation timed out")
+                return FakeResponse(json.dumps(CONTOH_HASIL))
+
+        fake = ModelsLambat()
+        with patch.dict("os.environ", {"GEMINI_MODEL": "model-utama,model-cadangan"}):
+            with patch.object(ocr_service, "_buat_client", return_value=FakeClient(fake)):
+                hasil = ocr_service.extract_faktur_from_image(b"gambar", mime_type="image/png")
+        self.assertEqual(fake.model_dipanggil, ["model-utama", "model-cadangan"])
+        self.assertEqual(hasil["no_faktur"], "INV-2026-00981")
+
+    def test_semua_model_timeout_menjadi_timeout_exception(self):
+        # Pesan asli httpx/ssl berbunyi "timed out" (bukan "timeout") dan dulu lolos sebagai error umum
+        lambat = FakeModels(exc=Exception("The read operation timed out"))
+        with patch.dict("os.environ", {"GEMINI_MODEL": "a,b"}):
+            with patch.object(ocr_service, "_buat_client", return_value=FakeClient(lambat)):
+                with self.assertRaises(TimeoutOCRException):
+                    ocr_service.extract_faktur_from_image(b"gambar")
+        self.assertEqual(len(lambat.panggilan), 2)
+
+    def test_timeout_per_model_dibatasi_sisa_anggaran_total(self):
+        fake_models = FakeModels(response=FakeResponse(json.dumps(CONTOH_HASIL)))
+        env = {"GEMINI_TIMEOUT_MS": "22000", "GEMINI_TOTAL_TIMEOUT_MS": "50000"}
+        with patch.dict("os.environ", env):
+            with patch.object(ocr_service, "_buat_client", return_value=FakeClient(fake_models)):
+                ocr_service.extract_faktur_from_image(b"gambar")
+        self.assertEqual(fake_models.panggilan[0]["config"].http_options.timeout, 22000)
+
     def test_thinking_level_dikirim_dan_bisa_dimatikan(self):
         for level, harapan in [("LOW", "LOW"), ("DEFAULT", None)]:
             with self.subTest(level=level):

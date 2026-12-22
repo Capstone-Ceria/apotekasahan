@@ -69,7 +69,7 @@ Metrik terbaru dihasilkan oleh `python evaluasi_model.py` (laporan lengkap: [`EV
 | `GEMINI_MODEL` | Tidak | Satu model atau daftar dipisah koma; model berikutnya dipakai bila yang depan sibuk (503), kuota habis (429), atau tidak tersedia (404). Default `gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite`. |
 | `GEMINI_THINKING_LEVEL` | Tidak | Default `LOW` agar OCR cepat. Isi `DEFAULT` untuk memakai bawaan model. |
 | `GEMINI_TOTAL_TIMEOUT_MS` | Tidak | Batas total semua percobaan model (default `50000`), harus di bawah `OCR_TIMEOUT_MS` backend. |
-| `GEMINI_TIMEOUT_MS` | Tidak | Timeout panggilan Gemini dalam milidetik (default `45000`). |
+| `GEMINI_TIMEOUT_MS` | Tidak | Timeout per model Gemini dalam milidetik (default `22000`); bila habis, model berikutnya dicoba. |
 | `INTERNAL_SECRET` | Opsional | Bila diisi, semua endpoint wajib header `X-Internal-Secret` yang sama dengan `PREDIKSI_SECRET` backend. |
 | `CORS_ORIGINS` | Tidak | Daftar origin dipisah koma (default `*`). Backend memanggil server-ke-server sehingga CORS tidak dipakai browser. |
 | `MAX_OCR_BYTES` | Tidak | Ukuran maksimal berkas OCR (default 12MB). |

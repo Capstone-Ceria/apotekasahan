@@ -13,9 +13,12 @@ load_dotenv()
 # untuk key ini (404), OCR otomatis pindah ke model berikutnya. GEMINI_MODEL boleh berisi
 # satu nama atau daftar dipisah koma.
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite"
-DEFAULT_TIMEOUT_MS = 45_000
+# Batas per model sengaja pendek: bila model depan lambat, model cadangan masih kebagian waktu.
+DEFAULT_TIMEOUT_MS = 22_000
 # Total waktu semua percobaan; harus di bawah OCR_TIMEOUT_MS backend (default 60 detik).
 DEFAULT_TOTAL_TIMEOUT_MS = 50_000
+# Sisa waktu minimum agar model berikutnya masih layak dicoba.
+MIN_SISA_MS = 5_000
 # OCR hanya menyalin teks, jadi "thinking" model diturunkan agar jauh lebih cepat.
 # Isi GEMINI_THINKING_LEVEL=DEFAULT untuk memakai bawaan model.
 DEFAULT_THINKING_LEVEL = "LOW"
@@ -88,11 +91,22 @@ def _thinking_config() -> Optional[types.ThinkingConfig]:
     return types.ThinkingConfig(thinking_level=level)
 
 
+def _adalah_timeout(exc: Exception) -> bool:
+    """Timeout jaringan/Gemini, termasuk 'The read operation timed out' dari httpx/ssl."""
+    # Cek nama kelas agar tidak bergantung pada library HTTP internal SDK (httpx/httpx2/requests)
+    if isinstance(exc, TimeoutError) or any("Timeout" in k.__name__ for k in type(exc).__mro__):
+        return True
+    if getattr(exc, "code", None) == 504:
+        return True
+    pesan = str(exc or "").lower()
+    return any(k in pesan for k in ("timeout", "timed out", "deadline"))
+
+
 def _boleh_coba_model_lain(exc: Exception) -> bool:
     """Error sementara/khusus model: model berikutnya mungkin berhasil."""
     kode = getattr(exc, "code", None)
     pesan = str(exc or "").lower()
-    if kode in (404, 429, 500, 503):
+    if kode in (404, 429, 500, 503) or _adalah_timeout(exc):
         return True
     return any(
         k in pesan
@@ -118,7 +132,7 @@ def _petakan_error(exc: Exception) -> OCRException:
         return LayananOCRException(
             "Layanan Gemini sedang sibuk (semua model cadangan penuh). Coba unggah ulang 1-2 menit lagi atau isi manual."
         )
-    if "timeout" in pesan_lower or "deadline" in pesan_lower or kode == 504:
+    if _adalah_timeout(exc):
         return TimeoutOCRException(
             "Layanan OCR tidak merespons dalam batas waktu. Coba unggah ulang foto yang lebih kecil/jelas."
         )
@@ -191,7 +205,7 @@ def extract_faktur_from_image(
     error_terakhir: Optional[Exception] = None
     for model_name in _daftar_model():
         sisa_ms = total_ms - int((time.monotonic() - mulai) * 1000)
-        if sisa_ms < 5_000:
+        if sisa_ms < MIN_SISA_MS:
             break
         konfig = dict(
             response_mime_type="application/json",
